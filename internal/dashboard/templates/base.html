@@ -26,7 +26,7 @@
       <a href="/" class="nav-link{{if eq .Nav "overview"}} on{{end}}">{{template "icon" "overview"}}Overview</a>
       <a href="/findings" class="nav-link{{if eq .Nav "findings"}} on{{end}}">{{template "icon" "findings"}}Findings{{if .Count}}<span class="nav-count">{{.Count}}</span>{{end}}</a>
       <a href="/tls" class="nav-link{{if eq .Nav "tls"}} on{{end}}">{{template "icon" "tls"}}TLS 1.3 readiness{{if .TLSN}}<span class="nav-count">{{.TLSN}}</span>{{end}}</a>
-      <a href="/products" class="nav-link{{if eq .Nav "products"}} on{{end}}">{{template "icon" "products"}}Products</a>
+      <a href="/products" class="nav-link{{if eq .Nav "products"}} on{{end}}">{{template "icon" "products"}}Findings by vendor</a>
       <a href="/policies" class="nav-link{{if eq .Nav "policies"}} on{{end}}">{{template "icon" "policies"}}Policies</a>
       <a href="/connections" class="nav-link{{if eq .Nav "connections"}} on{{end}}">{{template "icon" "connections"}}Connections</a>
     </nav>
