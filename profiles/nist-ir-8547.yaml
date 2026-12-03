@@ -4,6 +4,8 @@
 profile: nist-ir-8547
 version: 2
 title: NIST IR 8547 timeline
+based_on: "NIST IR 8547, Transition to Post-Quantum Cryptography Standards"
+based_on_url: https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8547.ipd.pdf
 description: >
   Quantum-vulnerable algorithms at 112-bit security are deprecated after 2030;
   all quantum-vulnerable public-key algorithms are disallowed after 2035.

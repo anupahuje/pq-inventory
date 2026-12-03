@@ -5,6 +5,8 @@
 profile: cnsa-2.0
 version: 2
 title: CNSA 2.0
+based_on: "NSA CNSA 2.0 algorithm list, as restated in NSA advisory PP-26-4956 (December 2026)"
+based_on_url: https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
 description: >
   Only CNSA 2.0 algorithms pass: ML-KEM-1024, ML-DSA-87, and LMS/XMSS for
   firmware and software signing. CNSA 1.0 algorithms (RSA-3072+, DH-3072+,

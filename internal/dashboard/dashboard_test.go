@@ -550,7 +550,7 @@ func TestPolicies(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("status %d", w.Code)
 	}
-	mustContain(t, body, "Active profile", `id="rule-ecc-not-approved"`, "Replace: a quantum computer breaks it",
+	mustContain(t, body, "Its rules come from the", `id="rule-ecc-not-approved"`, "Replace: a quantum computer breaks it",
 		">guidance</span>", ">inference</span>", "Filippo Valsorda", `href="https://media.defense.gov/`, "Other profiles", "cnsa-2.0", `href="/policies"`)
 	mustNotContain(t, body, `href="/changes"`)
 	_, body = get(t, h, "/findings?rule=rule-legacy")

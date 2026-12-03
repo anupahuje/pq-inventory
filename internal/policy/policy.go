@@ -71,7 +71,10 @@ type Profile struct {
 	Version     int    `yaml:"version" json:"version"`
 	Title       string `yaml:"title" json:"title"`
 	Description string `yaml:"description" json:"description"`
-	Rules       []Rule `yaml:"rules" json:"rules"`
+	// BasedOn names the publication the rules come from; BasedOnURL links it.
+	BasedOn    string `yaml:"based_on" json:"based_on"`
+	BasedOnURL string `yaml:"based_on_url" json:"based_on_url"`
+	Rules      []Rule `yaml:"rules" json:"rules"`
 }
 
 // DefaultProfile is the profile used when none is configured.

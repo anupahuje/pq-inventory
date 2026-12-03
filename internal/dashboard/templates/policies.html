@@ -1,12 +1,10 @@
 {{define "content"}}{{with .D}}
 {{template "header" dict "Label" "Policies" "Title" "Policies"}}
 
-<div class="card mb-4"><div class="card-body"><dl class="kv">
-  <dt>Active profile</dt><dd><span class="mono">{{.Name}}</span> v{{.Version}} · {{.Title}}</dd>
-  {{if .Description}}<dt>About</dt><dd>{{.Description}}</dd>{{end}}
-  <dt>Guidance</dt><dd>{{template "basisbadge" "guidance"}} <span class="muted">a published source says so</span></dd>
-  <dt>Inference</dt><dd>{{template "basisbadge" "inference"}} <span class="muted">an expert's reading, not an official statement or a confirmed break</span></dd>
-</dl></div></div>
+<div class="card mb-4"><div class="card-body">
+  <p>Findings are scored with the <span class="strong">{{.Title}}</span> profile <span class="muted mono small">({{.Name}} v{{.Version}})</span>.{{if .BasedOn}} Its rules come from the <a class="link" href="{{.BasedOnURL}}" target="_blank" rel="noopener noreferrer">{{.BasedOn}}</a>, and each rule below cites the page it comes from.{{end}}</p>
+  <p class="muted small mt-2">{{template "basisbadge" "guidance"}} a published source says so · {{template "basisbadge" "inference"}} an expert's reading, not an official statement or a confirmed break</p>
+</div></div>
 
 {{template "section" dict "N" "01" "T" "Rules"}}
 <div class="stack gap-3">{{range .Rules}}
@@ -22,6 +20,6 @@
 {{if .Unmatched}}<p class="muted small mt-3">{{.Unmatched}} {{plural .Unmatched "finding matches" "findings match"}} no rule and {{plural .Unmatched "is" "are"}} marked "Check by hand".</p>{{end}}
 
 {{if .Others}}{{template "section" dict "N" "02" "T" "Other profiles"}}
-<div class="rows">{{range .Others}}<div class="row row-wide"><div class="mono">{{.Name}}</div><div><div class="row-title">{{.Title}}</div><div class="row-meta">{{.Description}}</div></div><div></div></div>{{end}}</div>
+<div class="rows">{{range .Others}}<div class="row row-wide"><div class="mono">{{.Name}}</div><div><div class="row-title">{{.Title}}</div><div class="row-meta">{{if .BasedOn}}From the {{.BasedOn}}. {{end}}{{.Description}}</div></div><div></div></div>{{end}}</div>
 <p class="muted small mt-2">Choose a profile with <span class="mono">pq-inventory serve --profile NAME</span>.</p>{{end}}
 {{end}}{{end}}

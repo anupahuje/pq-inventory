@@ -188,3 +188,15 @@ func TestEveryRuleHasATitle(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryProfileNamesItsSource(t *testing.T) {
+	for _, name := range BuiltinNames() {
+		p, err := Load(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.BasedOn == "" || !strings.HasPrefix(p.BasedOnURL, "https://") {
+			t.Errorf("profile %s: based_on and an https based_on_url are required", name)
+		}
+	}
+}

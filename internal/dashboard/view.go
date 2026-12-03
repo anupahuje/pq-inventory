@@ -1032,6 +1032,7 @@ type ruleView struct {
 
 type policiesView struct {
 	Name, Title, Description string
+	BasedOn, BasedOnURL      string
 	Version                  int
 	Rules                    []ruleView
 	Others                   []policy.Profile
@@ -1064,7 +1065,7 @@ func describeMatch(m policy.Match) string {
 }
 
 func buildPolicies(p *policy.Profile, r *report.Report) policiesView {
-	v := policiesView{Name: p.Name, Title: p.Title, Description: p.Description, Version: p.Version}
+	v := policiesView{Name: p.Name, Title: p.Title, Description: p.Description, BasedOn: p.BasedOn, BasedOnURL: p.BasedOnURL, Version: p.Version}
 	count := map[string]int{}
 	if r != nil {
 		for _, f := range r.Findings {

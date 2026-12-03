@@ -13,7 +13,9 @@
 # Rules are evaluated in order. The first match wins.
 profile: interim-2026-12
 version: 3
-title: Interim (December 2026, NSA PP-26-4956)
+title: Interim (December 2026)
+based_on: "NSA advisory PP-26-4956 (December 2026)"
+based_on_url: https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
 description: >
   Curves other than P-384/P-521, EdDSA, DSA, deprecated DH and pairing-based
   cryptography are at risk because the advisory lists them as not approved.
