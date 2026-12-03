@@ -16,6 +16,9 @@ import (
 
 	"github.com/mvdmanish4/pq-inventory/internal/asset"
 	"github.com/mvdmanish4/pq-inventory/internal/collect/external"
+	"github.com/mvdmanish4/pq-inventory/internal/collect/gcp"
+	"github.com/mvdmanish4/pq-inventory/internal/collect/github"
+	"github.com/mvdmanish4/pq-inventory/internal/collect/repo"
 	"github.com/mvdmanish4/pq-inventory/internal/config"
 	"github.com/mvdmanish4/pq-inventory/internal/fix"
 	"github.com/mvdmanish4/pq-inventory/internal/policy"
@@ -213,11 +216,37 @@ func cmdScan(args []string, stdout, stderr io.Writer) int {
 		a, n := sc.Scan(ctx, targets)
 		assets, notes = append(assets, a...), append(notes, n...)
 	}
-	for name, v := range map[string]string{"repo": cfg.Repo, "github": cfg.GitHub, "gcp": cfg.GCP} {
-		if v != "" {
-			inputs[name] = "set"
-			notes = append(notes, external.Note{Target: name, Probe: name, Detail: "collector not available in this build yet; skipped"})
+	collect := func(name string, f func() ([]asset.CryptoAsset, []asset.Note, error)) {
+		if !o.quiet {
+			fmt.Fprintf(stderr, "Scanning %s (read-only)...\n", name)
 		}
+		a, n, err := f()
+		assets, notes = append(assets, a...), append(notes, n...)
+		if err != nil {
+			notes = append(notes, asset.Note{Target: name, Probe: name, Detail: err.Error()})
+			if !o.quiet {
+				fmt.Fprintf(stderr, "warning: %s: %v\n", name, err)
+			}
+		}
+	}
+	if cfg.Repo != "" {
+		inputs["repo"] = "1"
+		collect("repo", func() ([]asset.CryptoAsset, []asset.Note, error) {
+			return repo.Scan(ctx, cfg.Repo, repo.Options{Exclude: repoExcludes(cfg.Exclude)})
+		})
+	}
+	if cfg.GitHub != "" {
+		inputs["github"] = "1"
+		collect("github", func() ([]asset.CryptoAsset, []asset.Note, error) {
+			tok, _ := github.TokenFromEnv(ctx)
+			return github.Scan(ctx, github.Options{Org: cfg.GitHub, Token: tok})
+		})
+	}
+	if cfg.GCP != "" {
+		inputs["gcp"] = "1"
+		collect("gcp", func() ([]asset.CryptoAsset, []asset.Note, error) {
+			return gcp.Scan(ctx, gcp.Options{Project: cfg.GCP})
+		})
 	}
 
 	cfg.Apply(assets)
@@ -330,4 +359,15 @@ func cmdProfiles(stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout)
 	}
 	return exitOK
+}
+
+// defaultExcludes apply when the config sets none: dependency and build
+// trees are someone else's code and would drown the findings.
+var defaultExcludes = []string{"**/node_modules/**", "**/vendor/**", "**/.venv/**", "**/venv/**", "**/dist/**", "**/build/**", "**/.next/**", "**/site-packages/**"}
+
+func repoExcludes(cfg []string) []string {
+	if len(cfg) > 0 {
+		return cfg
+	}
+	return defaultExcludes
 }

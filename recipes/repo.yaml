@@ -1,0 +1,146 @@
+# Fix recipes for findings from the repo collector (local source scan).
+# Every recipe matches source: [repo] so it never catches other collectors'
+# findings. The first matching recipe wins; generic.yaml is loaded last.
+# Placeholders: {location} {algorithm} and any attribute key, e.g. {file_path}
+# {go_version} {jwt_alg} {key_format}.
+# action: tls-config | certificates-pki | upgrade | cannot-fix-yet | none
+#
+# Findings with status legacy (already disallowed classically, e.g. RSA-1024)
+# fall through to generic-legacy unless a recipe below names them, such as a
+# committed private key.
+#
+# Version claims below were checked against the Go 1.27 distribution
+# (api/go1.*.txt and internal/godebugs/table.go): crypto/mlkem and
+# tls.X25519MLKEM768 appear in Go 1.24, tls.SecP384r1MLKEM1024 in Go 1.26,
+# crypto/mldsa in Go 1.27. For Python and Node.js libraries no version is
+# claimed: check the library's own changelog.
+recipes:
+  - id: repo-private-key
+    match: {source: [repo], attr: {private_key_in_repo: "true"}}
+    action: certificates-pki
+    title: Rotate the private key committed at {location}
+    steps:
+      - "A {algorithm} private key ({key_format}) is committed at {location}. Treat it as compromised: anyone with read access to the repository or its history, forks and clones has it."
+      - "Rotate now: generate a new key outside the repository, deploy it, and revoke or stop trusting the old one (revoke its certificate, remove it from authorized_keys, JWKS or the service that trusts it)."
+      - "Delete the file and remove it from history, e.g. git filter-repo --invert-paths --path {file_path}, then force-push and ask everyone to re-clone. Removing it from history does not undo the exposure, so rotate first."
+      - "Load keys at runtime from a secret manager or KMS (or an environment-injected file outside the repo). Add the path to .gitignore and enable secret scanning or a pre-commit hook."
+      - "For a test fixture, generate the key at test time (e.g. into a temporary directory) instead of committing it."
+      - "When you generate the replacement, prefer ML-DSA if the consumer supports it, otherwise ECDSA P-384 or RSA-3072+ as a stopgap."
+    references:
+      - https://github.com/newren/git-filter-repo
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: repo-go-godebug
+    match: {source: [repo], attr: {godebug: "tlsmlkem=0"}}
+    action: tls-config
+    title: Remove the tlsmlkem=0 setting at {location}
+    steps:
+      - "GODEBUG tlsmlkem=0 turns off the X25519MLKEM768 hybrid that crypto/tls enables by default since Go 1.24."
+      - "Remove the godebug line from go.mod or the //go:debug directive. If it was added for a peer that mishandles large ClientHello messages, fix or record that peer in the mitigation plan instead."
+    references:
+      - https://pkg.go.dev/crypto/tls#Config.CurvePreferences
+      - https://go.dev/doc/godebug
+
+  - id: repo-go-directive
+    match: {source: [repo], attr: {go_directive: "*"}}
+    action: upgrade
+    title: Raise the go directive in {location} to 1.24 or later
+    steps:
+      - "go.mod says go {go_version}. For a main module the go line selects GODEBUG defaults, so crypto/tls keeps post-quantum key exchange (X25519MLKEM768) off even when built with a newer toolchain."
+      - "Change the line to go 1.24 or later (go mod edit -go=1.24) and build with Go 1.24+. Go 1.26+ also offers SecP384r1MLKEM1024 for CNSA 2.0."
+      - "Run the tests, then run pq-inventory against the deployed endpoint to confirm the negotiated group is X25519MLKEM768."
+    references:
+      - https://go.dev/doc/godebug
+      - https://pkg.go.dev/crypto/tls#Config.CurvePreferences
+
+  - id: repo-tls-groups
+    match: {source: [repo], usage: [key-exchange], status: [at-risk, unknown], attr: {setting: "*"}}
+    action: tls-config
+    title: Put a post-quantum hybrid first in the TLS group list at {location}
+    steps:
+      - "This code configures the TLS key-exchange group {algorithm}."
+      - "Go: list tls.X25519MLKEM768 first (Go 1.24+), or tls.SecP384r1MLKEM1024 for CNSA 2.0 (Go 1.26+), or leave CurvePreferences empty to get Go's defaults."
+      - "Node.js: ecdhCurve 'X25519MLKEM768:X25519:P-384' works only when Node links OpenSSL 3.5+ (check with node -p process.versions.openssl). Python ssl: set_ecdh_curve takes one curve; group lists need the OpenSSL configuration."
+      - "Remove {algorithm} when your clients allow it (PP-26-4956 p.2); otherwise record it in the mitigation plan with the clients that need it."
+    references:
+      - https://datatracker.ietf.org/doc/rfc10024/
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: repo-tls-maxversion
+    match: {source: [repo], usage: [protocol]}
+    action: tls-config
+    title: Remove the {algorithm} cap at {location}
+    steps:
+      - "The code caps TLS at {algorithm}. Post-quantum key exchange exists only in TLS 1.3."
+      - "Remove MaxVersion (or set it to tls.VersionTLS13). If a peer needs the cap, record it in the mitigation plan."
+
+  - id: repo-pairing
+    match: {source: [repo], family: [pairing]}
+    action: cannot-fix-yet
+    title: Record the pairing-based cryptography ({algorithm}) at {location} in the mitigation plan
+    steps:
+      - "Pairing-based cryptography (BLS signatures, pairing-based SNARKs) is not approved (PP-26-4956 p.1) and has no standardized post-quantum drop-in replacement."
+      - "Record the component, what depends on it (signature aggregation, proofs, protocol compatibility) and its owner in the mitigation plan."
+      - "Where aggregation is not essential, ML-DSA can replace the signatures; otherwise track the protocol's own post-quantum roadmap."
+    references:
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: repo-jwt-stopgap
+    match: {source: [repo], usage: [token-signing], status: [stopgap]}
+    action: certificates-pki
+    title: Keep {jwt_alg} for now; plan ML-DSA token signing
+    steps:
+      - "Tokens configured at {location} use {algorithm}, an acceptable stopgap under this profile."
+      - "Plan ML-DSA (JOSE/COSE ML-DSA drafts) once your identity provider and JWT library support it, and keep key and token lifetimes short."
+
+  - id: repo-jwt-alg
+    match: {source: [repo], usage: [token-signing], status: [at-risk, unknown]}
+    action: certificates-pki
+    title: Change the JWT algorithm at {location} from {jwt_alg} to ES384 or PS384
+    steps:
+      - "Tokens are signed with {jwt_alg} ({algorithm})."
+      - "Short term: switch to ES384 (P-384 key) or PS384 with an RSA-3072+ key. Change the algorithm setting here, generate the new key, publish it alongside the old one in your JWKS, and accept both until old tokens expire."
+      - "Shorten key and token lifetimes. Plan ML-DSA (JOSE/COSE ML-DSA drafts) once your identity provider and JWT library support it."
+    references:
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: repo-key-material
+    match: {source: [repo], status: [at-risk, unknown], attr: {key_format: "*"}}
+    action: certificates-pki
+    title: Replace the {algorithm} key committed at {location}
+    steps:
+      - "A {algorithm} public key or certificate ({key_format}) is committed at {location}. Find what trusts it (pinned key, authorized_keys, JWKS, trust store)."
+      - "Replace it with an ML-DSA key where the consumer supports it, otherwise ECDSA P-384 or RSA-3072+ as a stopgap. For a certificate, reissue at the next renewal with the new key."
+      - "If the consumer cannot change yet, record it in the mitigation plan."
+
+  - id: repo-kex-code
+    match: {source: [repo], usage: [key-exchange, key-wrap], status: [at-risk, unknown]}
+    action: upgrade
+    title: Move the {algorithm} key exchange at {location} to ML-KEM
+    steps:
+      - "This code establishes keys with {algorithm}, which is exposed to harvest-now-decrypt-later."
+      - "Go: use crypto/mlkem (Go 1.24+), ideally as a hybrid with X25519 or P-384, or ML-KEM-1024 for CNSA 2.0. Python and Node.js: check your library's ML-KEM support (pyca/cryptography, Node.js crypto with OpenSSL 3.5+); if it has none, use a library that does or change the protocol to TLS 1.3 with a hybrid group."
+      - "Stopgap where ML-KEM is not available yet: ECDH P-384 or RSA-3072+ OAEP, and record the item in the mitigation plan."
+    references:
+      - https://pkg.go.dev/crypto/mlkem
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: repo-signature-code
+    match: {source: [repo], usage: [signature, certificate, code-signing], status: [at-risk, unknown]}
+    action: certificates-pki
+    title: Move the {algorithm} signing key at {location} to ML-DSA
+    steps:
+      - "This code creates or uses a {algorithm} signing key."
+      - "Go: crypto/mldsa (Go 1.27+). Python and Node.js: check your library's ML-DSA support; for X.509, also check that every verifier accepts ML-DSA certificates."
+      - "Stopgap where ML-DSA is not available yet: ECDSA P-384 or RSA-3072+ (change the key size or curve at this line), and record the item in the mitigation plan."
+    references:
+      - https://pkg.go.dev/crypto/mldsa
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: repo-stopgap
+    match: {source: [repo], status: [stopgap]}
+    action: upgrade
+    title: Keep {algorithm} at {location} for now; plan the post-quantum replacement
+    steps:
+      - "{algorithm} is an acceptable stopgap under this profile."
+      - "Plan the move to ML-KEM (key exchange) or ML-DSA (signatures) when the library and its peers support it."

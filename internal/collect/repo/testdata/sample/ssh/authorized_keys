@@ -1,0 +1,2 @@
+# deploy user
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGx5N5UhhLSNIiMFoTebRHyl7oKJvEGb+nRhcRiWkEsJ deploy@example.test

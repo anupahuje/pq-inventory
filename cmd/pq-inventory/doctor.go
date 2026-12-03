@@ -1,66 +1,73 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
-	"path/filepath"
+	"os/signal"
+	"strings"
+
+	"github.com/mvdmanish4/pq-inventory/internal/collect/gcp"
+	"github.com/mvdmanish4/pq-inventory/internal/collect/github"
+	"github.com/mvdmanish4/pq-inventory/internal/config"
 )
 
 // cmdDoctor checks what each collector needs without scanning anything.
+// It only makes read-only API calls (token scopes, org and project lookups,
+// IAM permission tests).
 func cmdDoctor(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	cfgPath := fs.String("config", config.DefaultFile, "config file")
 	gh := fs.String("github", "", "GitHub organization to check access for")
-	gcp := fs.String("gcp", "", "GCP project to check access for")
+	gp := fs.String("gcp", "", "GCP project to check access for")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
+	if cfg, err := config.Load(*cfgPath, false); err == nil {
+		if *gh == "" {
+			*gh = cfg.GitHub
+		}
+		if *gp == "" {
+			*gp = cfg.GCP
+		}
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
 	ok := true
-	check := func(name string, pass bool, detail string) {
-		mark := "ok  "
-		if !pass {
-			mark = "MISS"
-			ok = false
+	line := func(mark, name, detail string) { fmt.Fprintf(stdout, "[%s] %-9s %s\n", mark, name, detail) }
+	report := func(name, ready string, problems []string) {
+		if len(problems) == 0 {
+			line("ok  ", name, ready)
+			return
 		}
-		fmt.Fprintf(stdout, "[%s] %-10s %s\n", mark, name, detail)
+		ok = false
+		for i, p := range problems {
+			if i == 0 {
+				line("MISS", name, p)
+			} else {
+				line("    ", "", p)
+			}
+		}
 	}
-	check("external", true, "no credentials needed (TLS, SSH, JWKS probes)")
-	check("repo", true, "no credentials needed (reads local files)")
+	line("ok  ", "external", "no credentials needed (TLS, SSH, JWKS probes)")
+	line("ok  ", "repo", "no credentials needed (reads local files)")
 
-	ghToken := os.Getenv("GITHUB_TOKEN") != "" || os.Getenv("GH_TOKEN") != ""
-	if !ghToken {
-		if _, err := exec.LookPath("gh"); err == nil {
-			ghToken = exec.Command("gh", "auth", "status").Run() == nil
-		}
-	}
-	detail := "needs GITHUB_TOKEN or a gh login with read:org and repo (read) scopes"
-	if ghToken {
-		detail = "token found (GITHUB_TOKEN or gh login)"
-	}
-	if *gh != "" || ghToken {
-		check("github", ghToken, detail)
+	if *gh == "" {
+		line("skip", "github", "pass --github ORG to check token and scopes (classic: repo, read:org; fine-grained: Administration, Contents, Metadata, Members read)")
 	} else {
-		fmt.Fprintf(stdout, "[skip] %-10s %s\n", "github", detail)
+		tok, src := github.TokenFromEnv(ctx)
+		report("github", fmt.Sprintf("org %s readable with token from %s", *gh, src),
+			github.Check(ctx, github.Options{Org: *gh, Token: tok}))
 	}
-
-	adc := os.Getenv("GOOGLE_APPLICATION_CREDENTIALS") != ""
-	if !adc {
-		if home, err := os.UserHomeDir(); err == nil {
-			_, err := os.Stat(filepath.Join(home, ".config", "gcloud", "application_default_credentials.json"))
-			adc = err == nil
-		}
-	}
-	detail = "needs application-default credentials: gcloud auth application-default login; roles: Cloud KMS Viewer, Compute Viewer, Security Reviewer"
-	if adc {
-		detail = "application-default credentials found"
-	}
-	if *gcp != "" || adc {
-		check("gcp", adc, detail)
+	if *gp == "" {
+		line("skip", "gcp", "pass --gcp PROJECT to check application-default credentials and roles ("+strings.Join(gcp.Roles, ", ")+")")
 	} else {
-		fmt.Fprintf(stdout, "[skip] %-10s %s\n", "gcp", detail)
+		report("gcp", fmt.Sprintf("project %s readable with your Google credentials (ADC or gcloud login)", *gp),
+			gcp.Check(ctx, gcp.Options{Project: *gp}))
 	}
 	if !ok {
 		return exitError

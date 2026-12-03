@@ -20,6 +20,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os/exec"
 	"sort"
 	"strings"
 	"time"
@@ -37,7 +38,7 @@ const (
 )
 
 // ADCFix is the command that creates Application Default Credentials.
-const ADCFix = "gcloud auth application-default login"
+const ADCFix = "gcloud auth application-default login (or gcloud auth login)"
 
 // Endpoints are the API base URLs (scheme and host, no trailing slash).
 // Tests point them at fake servers.
@@ -92,12 +93,52 @@ type Options struct {
 // reject that scope, it falls back to the cloud-platform scope; the collector
 // still only reads. ctx is used for token refreshes and must outlive the
 // client.
+//
+// When there are no Application Default Credentials but the gcloud CLI is
+// signed in, it uses the CLI's access token (gcloud auth print-access-token)
+// instead, so an existing gcloud login is enough.
 func NewClient(ctx context.Context) (*http.Client, error) {
 	c, err := newClient(ctx, ScopeReadOnly)
 	if err != nil && strings.Contains(strings.ToLower(err.Error()), "scope") {
 		c, err = newClient(ctx, ScopeFull)
 	}
+	if err != nil {
+		if gc, gerr := gcloudClient(ctx); gerr == nil {
+			return gc, nil
+		}
+	}
 	return c, err
+}
+
+// gcloudTokenSource asks the gcloud CLI for an access token. Tokens last
+// about an hour; oauth2.ReuseTokenSource asks again when one expires.
+type gcloudTokenSource struct{ ctx context.Context }
+
+func (g gcloudTokenSource) Token() (*oauth2.Token, error) {
+	ctx, cancel := context.WithTimeout(g.ctx, 20*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "gcloud", "auth", "print-access-token", "--quiet").Output()
+	if err != nil {
+		return nil, errors.New("gcloud auth print-access-token failed")
+	}
+	tok := strings.TrimSpace(string(out))
+	if tok == "" || strings.ContainsAny(tok, " \n") {
+		return nil, errors.New("gcloud returned no access token")
+	}
+	return &oauth2.Token{AccessToken: tok, TokenType: "Bearer", Expiry: time.Now().Add(45 * time.Minute)}, nil
+}
+
+func gcloudClient(ctx context.Context) (*http.Client, error) {
+	if _, err := exec.LookPath("gcloud"); err != nil {
+		return nil, err
+	}
+	ts := oauth2.ReuseTokenSource(nil, gcloudTokenSource{ctx})
+	if _, err := ts.Token(); err != nil {
+		return nil, err
+	}
+	hc := oauth2.NewClient(ctx, ts)
+	hc.Timeout = 60 * time.Second
+	return hc, nil
 }
 
 func newClient(ctx context.Context, scope string) (*http.Client, error) {
