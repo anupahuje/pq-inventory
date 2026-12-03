@@ -2,7 +2,7 @@
 {{template "header" dict "Label" "Policies" "Title" "Policies"}}
 
 <div class="card mb-4"><div class="card-body">
-  <p>Findings are scored with the <span class="strong">{{.Title}}</span> profile <span class="muted mono small">({{.Name}} v{{.Version}})</span>.{{if .BasedOn}} Its rules come from the <a class="link" href="{{.BasedOnURL}}" target="_blank" rel="noopener noreferrer">{{.BasedOn}}</a>, and each rule below cites the page it comes from.{{end}}</p>
+  <p>Findings are scored with the <span class="strong">{{.Title}}</span> profile <span class="muted mono small">({{.Name}} v{{.Version}})</span>.{{if .BasedOn}} It follows the <a class="link" href="{{.BasedOnURL}}" target="_blank" rel="noopener noreferrer">{{.BasedOn}}</a>. Each rule below cites its own source, which is usually that publication and sometimes a NIST or IETF standard.{{end}}</p>
   <p class="muted small mt-2">{{template "basisbadge" "guidance"}} a published source says so · {{template "basisbadge" "inference"}} an expert's reading, not an official statement or a confirmed break</p>
 </div></div>
 
