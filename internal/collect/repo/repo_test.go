@@ -597,3 +597,29 @@ func TestPairingImportsOnly(t *testing.T) {
 		t.Fatalf("want one BN254 import at line 4, got %+v", as)
 	}
 }
+
+func TestGoogleServiceAccountAssertion(t *testing.T) {
+	dir := t.TempDir()
+	src := `const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+const res = await fetch("https://oauth2.googleapis.com/token", { method: "POST" });
+`
+	if err := os.WriteFile(filepath.Join(dir, "sa.ts"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	as, _, err := Scan(context.Background(), dir, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, a := range as {
+		if a.Usage == asset.UsageTokenSigning {
+			found = true
+			if a.Attributes["jwt_audience"] != "google-oauth" {
+				t.Errorf("jwt_audience not set: %v", a.Attributes)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("RS256 assertion not reported")
+	}
+}

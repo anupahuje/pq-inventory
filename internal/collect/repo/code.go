@@ -12,8 +12,13 @@ import (
 // window is how many following lines are searched for a size or curve.
 const window = 4
 
+// googleAssertion marks code that signs JWT assertions for Google's OAuth
+// token endpoint. Google accepts only RS256 there, so the fix differs.
+var googleAssertion = regexp.MustCompile(`oauth2\.googleapis\.com/token|accounts\.google\.com/o/oauth2/token|www\.googleapis\.com/oauth2/v4/token`)
+
 func (s *scanner) scanCode(rel string, l lang, text string) {
 	lines := strings.Split(text, "\n")
+	google := googleAssertion.MatchString(text)
 	for _, r := range rules {
 		if r.Lang != l {
 			continue
@@ -53,6 +58,9 @@ func (s *scanner) scanCode(rel string, l lang, text string) {
 					a.Attributes["language"] = string(l)
 					for k, v := range r.Attr {
 						a.Attributes[k] = v
+					}
+					if google && a.Usage == asset.UsageTokenSigning {
+						a.Attributes["jwt_audience"] = "google-oauth"
 					}
 					s.emit(a)
 				}

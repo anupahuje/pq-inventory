@@ -176,7 +176,13 @@ func (c *collector) scanKMS(ctx context.Context) {
 			return r.NextPageToken, nil
 		})
 		if err != nil {
-			c.note(probe, fmt.Sprintf("Cloud KMS key rings in %s: %s", loc, describe(err, "cloudkms.googleapis.com", "cloudkms.keyRings.list")))
+			d := describe(err, "cloudkms.googleapis.com", "cloudkms.keyRings.list")
+			if strings.Contains(d, "not enabled") {
+				// Same answer for every location: say it once.
+				c.note(probe, "Cloud KMS: "+d)
+				return
+			}
+			c.note(probe, fmt.Sprintf("Cloud KMS key rings in %s: %s", loc, d))
 			if ctx.Err() != nil {
 				return
 			}

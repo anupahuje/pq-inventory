@@ -42,7 +42,7 @@ type Options struct {
 var testDirs = map[string]bool{
 	"test": true, "tests": true, "__tests__": true, "spec": true, "specs": true,
 	"fixture": true, "fixtures": true, "testdata": true, "example": true,
-	"examples": true, "doc": true, "docs": true,
+	"examples": true, "doc": true, "docs": true, "harness": true, "e2e": true, "mocks": true,
 }
 
 // Scan walks root and returns the assets and notes it found. It never

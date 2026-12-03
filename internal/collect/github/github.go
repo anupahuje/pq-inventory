@@ -374,6 +374,9 @@ func Scan(ctx context.Context, opt Options) ([]asset.CryptoAsset, []asset.Note, 
 	if err := s.scanMembers(ctx); err != nil {
 		return s.assets, s.finish(err), nil
 	}
+	if len(s.assets) == 0 {
+		s.note(s.target(), "summary", fmt.Sprintf("scanned %d repositories and the organization's members: no deploy keys, member signing keys or workflow signing steps found", len(repos)))
+	}
 	return s.assets, s.notes, nil
 }
 
