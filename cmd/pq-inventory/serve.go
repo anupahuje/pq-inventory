@@ -57,6 +57,7 @@ func cmdServe(args []string, stdout, stderr io.Writer) int {
 	}
 	srv.OnReady = func(url string) {
 		fmt.Fprintf(stdout, "Dashboard: %s  (Ctrl-C to stop)\n", url)
+		fmt.Fprintf(stdout, "MCP:       %s%s  (read-only, for coding agents)\n", url, server.MCPPath)
 		if *open {
 			if err := openBrowser(url); err != nil {
 				fmt.Fprintf(stderr, "could not open a browser (%v); open %s yourself\n", err, url)

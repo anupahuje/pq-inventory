@@ -208,3 +208,4 @@ For each TLS server and load balancer the report and the dashboard's TLS page gi
 | 11 | No private key bytes or secrets in any output, database or log | Done (tests per collector, store, server, dashboard and report) |
 | 12 | Every rule cites a source and states guidance or inference | Done; library rules are inference |
 | 13 | Real run on our own assets with a false-positive review | Done: domains, a GitHub organization through the App, a GCP project through the reader; four fixes from the review |
+| 14 | Read-only MCP server so coding agents can read findings, fixes and policies (v0.2.2) | Done: `pq-inventory mcp` (stdio) and `/mcp` on `serve` (HTTP); tested with an MCP client in memory, over HTTP and against the built binary; redaction tested |

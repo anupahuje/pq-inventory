@@ -66,6 +66,7 @@ flowchart LR
 - **Store** (`internal/store`): SQLite, 0600, WAL, `secure_delete`. Only the latest successful run keeps asset rows. Snapshots hold the classified report and the diff against the previous one.
 - **Secrets** (`internal/secrets`): OS keychain, or a 0600 file. Values are redacted from everything written to the store or log.
 - **Dashboard** (`internal/dashboard`): server-rendered `html/template`, strict CSP, CSRF on every POST, Host check against DNS rebinding. `WriteHTML` produces the same views as a static `report.html`.
+- **MCP server** (`internal/mcpserver`): read-only tools for coding agents (`get_summary`, `list_findings`, `get_finding`, `list_policies`, `list_changes`) on the official Go MCP SDK. `pq-inventory mcp` serves them over stdio from the data directory (`server.Reader`, which never schedules, connects or reads secrets); `serve` also mounts them at `/mcp` (stateless streamable HTTP) behind the same Host check and cross-origin protection. Findings go through the dashboard's vocabulary and redaction (`dashboard.ItemOf`), so an agent sees what a person sees.
 
 ## Stages
 
@@ -178,6 +179,7 @@ internal/store/        SQLite
 internal/secrets/      keychain or file
 internal/importer/     CSV/YAML import
 internal/dashboard/    pages, report.html
+internal/mcpserver/    read-only MCP tools for coding agents
 internal/policy/       engine
 profiles/              interim-2026-12.yaml, cnsa-2.0.yaml, nist-ir-8547.yaml
 recipes/               fix recipes

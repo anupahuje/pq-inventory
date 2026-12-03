@@ -12,6 +12,7 @@ You clone it or download a binary, run it on your laptop or a VM, connect your G
 4. **Checks every TLS server and load balancer** against a clear target: TLS 1.3, hybrid post-quantum key exchange (RFC 10024), weaker curves and deprecated DH groups removed, TLS 1.2 only with CNSA 1.0 suites where 1.3 is not possible, and a mitigation-plan row for anything you cannot change yourself, such as TLS terminated by your hosting platform.
 5. **Gives a fix** for each finding, including server configuration lines and Google Cloud SSL policy commands.
 6. **Tracks progress** with a trend of findings that must be replaced, run after run.
+7. **Works with coding agents** through a read-only MCP server, so Claude Code, Cursor, Codex and other agents can read the inventory and help fix findings in your code.
 
 ## How it works
 
@@ -42,6 +43,54 @@ The dashboard runs at http://127.0.0.1:8765 and only answers on this machine. Op
 Each connection has its own schedule (GitHub and Google Cloud every 6 hours, domains daily, imports when the file changes). The dashboard shows risk by level and system type, findings you can filter by risk, who fixes it, what to do and more, Findings by Artifact, and the policy rules with their sources.
 
 Data stays in `~/.pq-inventory` (a SQLite database, mode 0600). Credentials go to the OS keychain, or to a 0600 file where there is none.
+
+## Use it from coding agents (MCP)
+
+pq-inventory includes an MCP server, so a coding agent can read your cryptography inventory and help you fix what it finds. It is read-only: agents can look at findings, fixes and policies, but cannot start scans, change connections or see credentials. Text is redacted the same way as on the dashboard.
+
+Run `pq-inventory serve` and connect at least one source first. The MCP server reads the same data in `~/.pq-inventory`.
+
+**Claude Code**
+
+```sh
+claude mcp add pq-inventory -- pq-inventory mcp
+```
+
+Or, while `serve` is running, connect over HTTP:
+
+```sh
+claude mcp add --transport http pq-inventory http://127.0.0.1:8765/mcp
+```
+
+**Cursor, Claude Desktop, Windsurf and other agents** that use an `mcpServers` JSON file:
+
+```json
+{
+  "mcpServers": {
+    "pq-inventory": { "command": "pq-inventory", "args": ["mcp"] }
+  }
+}
+```
+
+**Codex** (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.pq-inventory]
+command = "pq-inventory"
+args = ["mcp"]
+```
+
+If the agent cannot find the command, use its full path (for `go install`, usually `~/go/bin/pq-inventory`). Add `--data <dir>` if `serve` uses a different data directory.
+
+| Tool | What it returns |
+|---|---|
+| `get_summary` | Counts by risk, what to do, who fixes it and system; connected sources; the top findings to start with |
+| `list_findings` | Findings in rank order. Filter by risk, what to do, who fixes it, system, source, exposure, repository, policy rule or text |
+| `get_finding` | One finding in full: the policy rule and its source, guidance or inference, the evidence and the fix steps |
+| `list_policies` | The active profile's rules, with sources and how many findings each one decided |
+| `list_changes` | What changed between scans, to confirm a fix landed |
+
+Then ask your agent something like "Use pq-inventory to find the Critical and High findings in this repository and fix them." Findings that the provider fixes (TLS on a managed platform, a CA's certificates) are marked, so the agent tells you about them instead of changing code.
 
 ## Quick start: one-off scans and CI
 
@@ -98,6 +147,7 @@ The default profile lists 256-bit curves (P-256, X25519, Ed25519) as not approve
 - No telemetry. Nothing leaves your machine except the probes and API calls you configure.
 - Private key material and secrets are never written to any output, database or log. Keys are reported by algorithm, size and public fingerprint, and tests check every output path for this.
 - The dashboard binds to 127.0.0.1, refuses other Host headers, and requires a CSRF token for every change.
+- The MCP server is read-only. Over HTTP it shares the dashboard's localhost-only listener and refuses requests from web pages on other sites.
 
 ## Background
 

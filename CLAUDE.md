@@ -12,6 +12,7 @@ Open-source, self-hosted inventory of public-key cryptography (RSA, elliptic cur
 - Public repo `mvdmanish4/pq-inventory` on `main`. Go, Apache-2.0, name confirmed.
 - Done in v0.1: asset model, policy engine, three profiles (NSA PP-26-4956), collectors `external`, `repo`, `github`, `gcp`, reports (Markdown, JSON, SARIF, CBOM), CLI (`scan`, `doctor`, `init`, `profiles`), baseline gate, GitHub Action, release workflow.
 - v0.2 (public launch): `serve` with local dashboard, store, secrets and scheduler; connectors `github` (own GitHub App), `gcp` (reader SA + Cloud Asset Inventory), `domains` (discovery + probes, IKE opt-in), `import`; packages scanner; advisory tiers and factors; TLS 1.3 readiness (advisory action 2).
+- v0.2.2: read-only MCP server for coding agents (`pq-inventory mcp` over stdio, `/mcp` on `serve`), in `internal/mcpserver`.
 - See docs/SCOPE.md sections 6 and 10 for the acceptance checklists.
 
 ## Next steps

@@ -28,6 +28,7 @@ import (
 	"github.com/mvdmanish4/pq-inventory/internal/connector"
 	"github.com/mvdmanish4/pq-inventory/internal/dashboard"
 	"github.com/mvdmanish4/pq-inventory/internal/fix"
+	"github.com/mvdmanish4/pq-inventory/internal/mcpserver"
 	"github.com/mvdmanish4/pq-inventory/internal/policy"
 	"github.com/mvdmanish4/pq-inventory/internal/secrets"
 	"github.com/mvdmanish4/pq-inventory/internal/store"
@@ -42,6 +43,9 @@ const (
 	// OwnersFile, when present in the data directory, supplies the owners
 	// rules (owner and tags by location) applied to every snapshot.
 	OwnersFile = "pq-inventory.yaml"
+	// MCPPath serves the read-only MCP server (streamable HTTP) for
+	// coding agents, on the same localhost-only listener as the dashboard.
+	MCPPath = "/mcp"
 )
 
 // Server is the local pq-inventory server. Set the exported fields, then
@@ -296,7 +300,12 @@ func (s *Server) handler(remote bool, port string) http.Handler {
 			fmt.Fprintf(w, "pq-inventory %s is running. This build has no dashboard.\n", s.Version)
 		})
 	}
+	mcpHandler := mcpserver.HTTPHandler(s, s.Version)
 	root := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == MCPPath {
+			mcpHandler.ServeHTTP(w, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/connect/") || strings.HasPrefix(r.URL.Path, "/webhooks/") {
 			routes.ServeHTTP(w, r)
 			return
