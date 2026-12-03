@@ -91,7 +91,7 @@ func TestPagesRender(t *testing.T) {
 		if w.Code != 200 {
 			t.Fatalf("status %d", w.Code)
 		}
-		mustContain(t, body, "<a class=\"link\" href=\"/tls\">TLS 1.3</a>: ", "* Critical:", "Cryptography risk", "Internet-facing", "Long-lived data", "Mission-critical", "Widely depended on",
+		mustContain(t, body, "* Critical:", "Cryptography risk", "Internet-facing", "Long-lived data", "Mission-critical", "Widely depended on",
 			"Critical", "High", "By system type", "TLS", "IPsec", "SSH", "PKI", "Code signing", "Wi-Fi", "Identity", "Libraries",
 			"Prefer hybrid post-quantum key exchange", "inferred: handles customer records", `class="chip inferred"`, "label criticality=high", "load balancer lb-example-1",
 			"<polyline", "11 → 6", "example-org", "Last run failed", "Scanning", "Never run", "National Security Systems")

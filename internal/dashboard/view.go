@@ -589,7 +589,6 @@ type overviewView struct {
 	Factors      []tile
 	Systems      []systemCell
 	Other        int
-	TLS          tlsView
 	Critical     []findingView
 	CriticalMore int
 	High         []findingView
@@ -602,7 +601,7 @@ type overviewView struct {
 const overviewRows = 8
 
 func buildOverview(r *report.Report, trend []TrendPoint, conns []ConnectionStatus) overviewView {
-	o := overviewView{Conns: connViews(conns), Spark: spark(trend), TLS: buildTLS(r)}
+	o := overviewView{Conns: connViews(conns), Spark: spark(trend)}
 	if r == nil {
 		o.Empty = true
 		return o
