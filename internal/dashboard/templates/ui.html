@@ -130,7 +130,7 @@
 {{template "section" dict "N" "01" "T" "Endpoints"}}
 <div class="tbl-wrap"><table class="tbl tbl-tight"><thead><tr><th>Endpoint</th><th>Verdict</th><th>TLS 1.3</th><th>TLS 1.2</th><th>Older TLS</th><th>PQ hybrid</th><th>Weak groups</th></tr></thead><tbody>
 {{range .T.Rows}}<tr id="tls-{{.N}}">
-  <td class="wide"><div class="strong mono anywhere">{{.Endpoint}}</div><div class="sub">{{.Kind}}{{if .Product}} · {{.Product}}{{end}} · {{if .Exposure}}{{.Exposure}}{{else}}unknown{{end}} exposure · {{.Source}}</div>{{if .Policy}}<div class="sub">Policy: {{.Policy}}</div>{{end}}
+  <td class="wide"><div class="strong mono anywhere">{{.Endpoint}}</div><div class="sub">{{.Kind}}{{if .Product}} · {{.Product}}{{end}} · {{.Source}}</div>{{if .Policy}}<div class="sub">Policy: {{.Policy}}</div>{{end}}
     <details class="disclose mt-2"><summary>Steps and validation</summary><div class="disclose-body">
       {{if .VerdictText}}<p class="mb-3">{{.VerdictText}}</p>{{end}}
       {{if .Steps}}<ol class="steps">{{range .Steps}}<li><span class="preline anywhere">{{.}}</span></li>{{end}}</ol>{{else}}<p class="muted">No configuration change is needed.</p>{{end}}
