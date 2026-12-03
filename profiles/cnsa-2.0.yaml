@@ -112,3 +112,41 @@ rules:
     note: >
       Not approved for National Security Systems. For 256-bit curves this rule rests on
       CNSA itself; it does not depend on the inference that they are weakened.
+
+  # Library and toolchain versions from dependency manifests (internal/packages).
+  # These are capabilities, not algorithms in use: the algorithms a project
+  # actually uses are classified by the rules above. No published guidance
+  # assigns a status to a library version, so all three rest on inference.
+  # The per-library version claim is cited in each finding (table_source).
+  - id: library-classical-only
+    match:
+      algorithm: [classical-only-library]
+    status: stopgap
+    basis: inference
+    source: "NSA PP-26-4956 p.1 (inventory where cryptography is used) and p.6, Table I (CNSA 2.0 algorithms) https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF; per-library versions: internal/packages/libraries.yaml"
+    note: >
+      This version of the library, toolchain or runtime has no ML-KEM, ML-DSA or default
+      hybrid key exchange, so nothing built on it can move to post-quantum until it is
+      upgraded or replaced. A manifest does not show which of its functions you call:
+      the status is a planning signal (inventory and plan the upgrade), not evidence
+      that a non-approved algorithm is in use.
+
+  - id: library-pq-capable
+    match:
+      algorithm: [pq-capable-library]
+    status: stopgap
+    basis: inference
+    source: "NSA PP-26-4956 p.6, Table I: only ML-KEM-1024 and ML-DSA-87 are approved https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF; per-library versions: internal/packages/libraries.yaml"
+    note: >
+      The version can do post-quantum cryptography, but the library table records the first version with any ML-KEM or ML-DSA parameter set, or with a default hybrid built on ML-KEM-768. It does not establish that ML-KEM-1024 and ML-DSA-87 are available or configured, which CNSA 2.0 requires. Confirm the parameter sets in use.
+
+  - id: library-pq-unknown
+    match:
+      algorithm: [library-pq-unknown]
+    status: unknown
+    basis: inference
+    source: "NSA PP-26-4956 p.1 (inventory where cryptography is used) and p.6, Table I (CNSA 2.0 algorithms) https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF; per-library versions: internal/packages/libraries.yaml"
+    note: >
+      The version is not pinned, is a floating tag, or the library table has no confirmed
+      claim for this product. Read the lockfile or the installed version and check the
+      product's release notes.

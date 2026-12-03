@@ -110,3 +110,41 @@ rules:
     status: stopgap
     basis: guidance
     source: "NIST IR 8547 ipd: quantum-vulnerable algorithms disallowed after 2035 https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8547.ipd.pdf"
+
+  # Library and toolchain versions from dependency manifests (internal/packages).
+  # These are capabilities, not algorithms in use: the algorithms a project
+  # actually uses are classified by the rules above. No published guidance
+  # assigns a status to a library version, so all three rest on inference.
+  # The per-library version claim is cited in each finding (table_source).
+  - id: library-classical-only
+    match:
+      algorithm: [classical-only-library]
+    status: stopgap
+    basis: inference
+    source: "NIST IR 8547 ipd (transition to post-quantum cryptography standards; quantum-vulnerable algorithms deprecated after 2030, disallowed after 2035) https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8547.ipd.pdf; per-library versions: internal/packages/libraries.yaml"
+    note: >
+      This version of the library, toolchain or runtime has no ML-KEM, ML-DSA or default
+      hybrid key exchange, so nothing built on it can move to post-quantum until it is
+      upgraded or replaced. A manifest does not show which of its functions you call:
+      the status is a planning signal (inventory and plan the upgrade), not evidence
+      that a non-approved algorithm is in use.
+
+  - id: library-pq-capable
+    match:
+      algorithm: [pq-capable-library]
+    status: pq-ready
+    basis: inference
+    source: "NIST FIPS 203 (ML-KEM) https://csrc.nist.gov/pubs/fips/203/final and FIPS 204 (ML-DSA) https://csrc.nist.gov/pubs/fips/204/final; per-library versions: internal/packages/libraries.yaml"
+    note: >
+      The version can do post-quantum cryptography. That is a capability only: configuration and the calling code decide whether ML-KEM or ML-DSA is used.
+
+  - id: library-pq-unknown
+    match:
+      algorithm: [library-pq-unknown]
+    status: unknown
+    basis: inference
+    source: "NIST IR 8547 ipd (transition to post-quantum cryptography standards; quantum-vulnerable algorithms deprecated after 2030, disallowed after 2035) https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8547.ipd.pdf; per-library versions: internal/packages/libraries.yaml"
+    note: >
+      The version is not pinned, is a floating tag, or the library table has no confirmed
+      claim for this product. Read the lockfile or the installed version and check the
+      product's release notes.
