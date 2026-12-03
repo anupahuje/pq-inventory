@@ -166,7 +166,7 @@ func statusLabel(s policy.Status) string {
 	case policy.StatusStopgap:
 		return "Stopgap"
 	case policy.StatusPQReady:
-		return "PQ ready"
+		return "Post-quantum ready"
 	}
 	return "Unknown"
 }
@@ -192,7 +192,7 @@ var risks = []struct{ Value, Label, Note, Sev string }{
 	{"critical", "Critical", "must change, and exposed to the internet or business-critical", "critical"},
 	{"high", "High", "must change, lower urgency", "high"},
 	{"medium", "Medium", "stopgap or no rule: allowed for now, or check by hand", "medium"},
-	{"ready", "PQ ready", "already safe, nothing to do", "ok"},
+	{"ready", "Post-quantum ready", "already safe, nothing to do", "ok"},
 }
 
 func riskOf(t int) string {
@@ -498,7 +498,7 @@ func selects(f filter, all []findingView) []selectView {
 		sel("status", "Status", f.Status, []opt{
 			{Value: "not-approved", Label: "Not approved (legacy or at risk)"},
 			{Value: "legacy", Label: "Legacy"}, {Value: "at-risk", Label: "At risk"}, {Value: "stopgap", Label: "Stopgap"},
-			{Value: "unknown", Label: "Unknown"}, {Value: "pq-ready", Label: "PQ ready"}}),
+			{Value: "unknown", Label: "Unknown"}, {Value: "pq-ready", Label: "Post-quantum ready"}}),
 		sel("source", "Source", f.Source, sources),
 		sel("exposure", "Exposure", f.Exposure, []opt{{Value: "internet", Label: "Internet"}, {Value: "internal", Label: "Internal"}, {Value: "unknown", Label: "Unknown"}}),
 		sel("basis", "Basis", f.Basis, []opt{{Value: "guidance", Label: "Guidance"}, {Value: "inference", Label: "Inference (status or reason)"}}),
