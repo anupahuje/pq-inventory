@@ -17,18 +17,67 @@ In December 2026 the NSA advised immediate actions toward post-quantum cryptogra
 3. **Prioritizes** by algorithm risk, exposure, and how hard the fix is.
 4. **Reports** each finding with a concrete fix, as Markdown, JSON, CycloneDX CBOM, and SARIF.
 
-## Planned usage
+## Quick start
 
-```
-pq-inventory scan \
-  --domains example.com,api.example.com \
-  --repo ./my-service \
-  --github my-org \
-  --gcp my-project \
-  --profile interim-2026-12
+Requires Go 1.27 or later until release binaries are published.
+
+```sh
+go install github.com/mvdmanish4/pq-inventory/cmd/pq-inventory@latest
+pq-inventory scan --domains example.com,api.example.com
 ```
 
-Every input is optional. A domains-only scan needs no credentials.
+You get a short answer in the terminal and two files in `./pq-report/`:
+
+- `report.md`: verdict, what to fix first, findings grouped by action (TLS configuration, certificates and keys, upgrades), a mitigation-plan table for what you cannot fix yet, and the full inventory.
+- `inventory.json`: the full record, for tooling and as a CI baseline.
+
+Every finding states whether its status rests on **guidance** (a published source says so) or **inference** (an expert's reading), with the source.
+
+### Save the scan for your team
+
+```sh
+pq-inventory init example.com api.example.com   # writes pq-inventory.yaml
+pq-inventory scan                                # reads it
+```
+
+`pq-inventory.yaml` also holds owners, exclusions, and priority tags (`critical`, `long-lived-data`, `widely-depended-on`).
+
+### Gate CI on new findings
+
+```sh
+pq-inventory scan --fail-on high --baseline pq-baseline.json
+```
+
+Exit codes: `0` ok, `1` error, `2` usage, `3` a finding at or above `--fail-on` that is not in the baseline.
+
+### Other commands
+
+```sh
+pq-inventory profiles   # profiles, rules and their sources
+pq-inventory doctor     # which collectors have the credentials they need
+```
+
+### Profiles
+
+| Profile | Use it for |
+|---|---|
+| `interim-2026-12` (default) | NSA advisory PP-26-4956: curves other than P-384/P-521 and EdDSA are not approved; RSA-3072+ and P-384 are stopgaps |
+| `cnsa-2.0` | National Security Systems and suppliers |
+| `nist-ir-8547` | The conventional NIST timeline (deprecated 2030, disallowed 2035) |
+
+## What it checks today
+
+| Collector | Status | Finds |
+|---|---|---|
+| `external` | Available | Every TLS key-exchange group a server accepts, whether it supports X25519MLKEM768 but negotiates classical, TLS version, certificate chain and root keys, SSH host keys and KEX, OIDC/JWKS signing keys |
+| `repo`, `github`, `gcp` | In development | Code, deploy and signing keys, cloud KMS, SSL policies, service account keys |
+
+## Safety
+
+- Only scan systems you own or are authorized to test.
+- Read-only: single TLS handshakes, an SSH key exchange that stops before authentication, and HTTP GETs of public discovery documents.
+- No telemetry. Nothing leaves your machine except the probes to the targets you name.
+- Private key material is never written to any output. Keys are reported by algorithm, size and public fingerprint (tested in `internal/report/nosecrets_test.go`).
 
 ## Docs
 

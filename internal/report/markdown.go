@@ -1,0 +1,191 @@
+package report
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/mvdmanish4/pq-inventory/internal/fix"
+	"github.com/mvdmanish4/pq-inventory/internal/policy"
+)
+
+// WriteJSON writes the full record.
+func WriteJSON(w io.Writer, r *Report) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(r)
+}
+
+func cell(s string) string {
+	s = strings.ReplaceAll(s, "|", "\\|")
+	return strings.ReplaceAll(s, "\n", " ")
+}
+
+func code(s string) string { return "`" + strings.ReplaceAll(s, "`", "'") + "`" }
+
+func badge(b policy.Basis) string {
+	switch b {
+	case policy.BasisGuidance:
+		return "guidance"
+	case policy.BasisInference:
+		return "INFERENCE"
+	}
+	return "no rule"
+}
+
+// WriteMarkdown writes the report for people.
+func WriteMarkdown(w io.Writer, r *Report) error {
+	var b strings.Builder
+	p := func(format string, a ...any) { fmt.Fprintf(&b, format, a...) }
+
+	p("# Post-quantum cryptography inventory\n\n")
+	p("Generated %s by pq-inventory %s in %s. Profile: **%s** (`%s` v%d).\n\n",
+		r.GeneratedAt.Format("2006-01-02 15:04 MST"), r.Version, r.Duration, r.Profile.Title, r.Profile.Name, r.Profile.Version)
+	if len(r.Inputs) > 0 {
+		p("Inputs: ")
+		var in []string
+		for _, k := range sortedKeys(r.Inputs) {
+			in = append(in, fmt.Sprintf("%s %s", k, code(r.Inputs[k])))
+		}
+		p("%s.\n\n", strings.Join(in, ", "))
+	}
+	p("> %s\n\n", r.Applicability)
+
+	p("## Verdict\n\n%s\n\n", r.Verdict())
+	p("| Status | Count | Meaning |\n|---|---|---|\n")
+	for _, s := range []struct{ k, m string }{
+		{"legacy", "Already below classical minimums. Fix first."},
+		{"at-risk", "Quantum-vulnerable and not approved under this profile."},
+		{"unknown", "No rule matched. Review by hand."},
+		{"stopgap", "Acceptable while you migrate."},
+		{"pq-ready", "Post-quantum. No change needed."},
+	} {
+		p("| %s | %d | %s |\n", s.k, r.Summary.ByStatus[s.k], s.m)
+	}
+	p("\nEach finding says what its status rests on: **guidance** (a published source says so) or **INFERENCE** (an expert's reading, not a published statement or a confirmed break). Where the usual explanation rests on a different basis than the status, both are shown.\n\n")
+
+	if top := r.TopFixes(5); len(top) > 0 {
+		p("## Fix first\n\n")
+		for i, f := range top {
+			p("%d. **%s** (%s, %s)\n", i+1, f.Fix.Title, f.Severity, code(f.Asset.Location))
+		}
+		p("\n")
+	}
+
+	p("## Findings by action\n\n")
+	for _, g := range r.ByAction() {
+		if g.ID == fix.ActionNone {
+			continue
+		}
+		p("### %s (%d)\n\n", g.Title, len(g.Findings))
+		for _, f := range g.Findings {
+			writeFinding(&b, f)
+		}
+	}
+
+	writeMitigation(&b, r)
+
+	p("## Full inventory\n\n")
+	p("| # | Severity | Source | Location | Usage | Algorithm | Status | Basis | Product | Owner | Fingerprint |\n|---|---|---|---|---|---|---|---|---|---|---|\n")
+	for _, f := range r.Findings {
+		a := f.Asset
+		fp := a.Fingerprint
+		if len(fp) > 23 {
+			fp = fp[:23] + "…"
+		}
+		p("| %d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", f.Rank, f.Severity, a.Source, cell(code(a.Location)), a.Usage,
+			a.Algorithm, f.Classification.Status, badge(f.Classification.Basis), cell(a.Product), cell(a.Owner), fp)
+	}
+	p("\n")
+
+	if len(r.Notes) > 0 {
+		p("## Probes that returned nothing\n\n")
+		p("These are expected for hosts that do not run the service (for example no SSH on port 22, or no OIDC discovery).\n\n")
+		p("| Target | Probe | Detail |\n|---|---|---|\n")
+		for _, n := range r.Notes {
+			p("| %s | %s | %s |\n", cell(n.Target), n.Probe, cell(n.Detail))
+		}
+		p("\n")
+	}
+
+	p("## About this report\n\n")
+	p("- pq-inventory is read-only: TLS handshakes, an SSH key exchange that stops before authentication, and HTTP GETs of public discovery documents. It sends no telemetry.\n")
+	p("- Keys are reported by algorithm, size and public fingerprint only. Private key material is never recorded.\n")
+	p("- Profile: %s\n", cell(r.Profile.Description))
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+func writeFinding(b *strings.Builder, f policy.Finding) {
+	a := f.Asset
+	c := f.Classification
+	title := a.Algorithm
+	if f.Fix != nil {
+		title = f.Fix.Title
+	}
+	fmt.Fprintf(b, "#### %d. %s\n\n", f.Rank, title)
+	fmt.Fprintf(b, "- **Where:** %s (%s, %s exposure)\n", code(a.Location), a.Usage, a.Exposure)
+	fmt.Fprintf(b, "- **Algorithm:** %s", a.Algorithm)
+	if a.KeyBits > 0 && !strings.Contains(a.Algorithm, fmt.Sprint(a.KeyBits)) {
+		fmt.Fprintf(b, " (%d bits)", a.KeyBits)
+	}
+	if a.Fingerprint != "" {
+		fmt.Fprintf(b, ", public key %s", code(a.Fingerprint))
+	}
+	b.WriteString("\n")
+	fmt.Fprintf(b, "- **Priority:** %s, score %d\n", f.Severity, f.Score)
+	fmt.Fprintf(b, "- **Status:** %s, based on **%s**: %s\n", c.Status, badge(c.Basis), c.Source)
+	if c.Rationale != "" {
+		fmt.Fprintf(b, "- **Why, based on %s:** %s Source: %s\n", badge(c.RationaleBasis), c.Rationale, c.RationaleSource)
+	}
+	if c.Note != "" {
+		fmt.Fprintf(b, "- **Note:** %s\n", strings.TrimSpace(c.Note))
+	}
+	fmt.Fprintf(b, "- **Observed:** %s\n", a.Evidence.Observed)
+	if a.Product != "" {
+		fmt.Fprintf(b, "- **Product:** %s\n", a.Product)
+	}
+	if a.Owner != "" || len(a.Tags) > 0 {
+		fmt.Fprintf(b, "- **Owner:** %s %s\n", a.Owner, strings.Join(a.Tags, ", "))
+	}
+	if f.Fix != nil {
+		b.WriteString("- **Fix:**\n")
+		for i, s := range f.Fix.Steps {
+			fmt.Fprintf(b, "  %d. %s\n", i+1, s)
+		}
+		if len(f.Fix.References) > 0 {
+			fmt.Fprintf(b, "  References: %s\n", strings.Join(f.Fix.References, " · "))
+		}
+	}
+	b.WriteString("\n")
+}
+
+func writeMitigation(b *strings.Builder, r *Report) {
+	var rows []policy.Finding
+	for _, f := range r.Findings {
+		if f.Fix != nil && f.Fix.Action == fix.ActionCannotFixYet {
+			rows = append(rows, f)
+		}
+	}
+	b.WriteString("## Mitigation plan\n\n")
+	if len(rows) == 0 {
+		b.WriteString("Nothing found that you cannot fix yourself. Add items here by hand if a fix above is blocked.\n\n")
+		return
+	}
+	b.WriteString("Items you cannot fix yet, for your plan of action and milestones (NSA PP-26-4956 p.4).\n\n")
+	b.WriteString("| Product or provider | Location | Algorithm | Criticality | Owner | Proposed path |\n|---|---|---|---|---|---|\n")
+	for _, f := range rows {
+		a := f.Asset
+		prod := a.Product
+		if prod == "" {
+			prod = a.Attributes["issuer"]
+		}
+		crit := strings.Join(a.Tags, ", ")
+		if crit == "" {
+			crit = string(f.Severity)
+		}
+		fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s |\n", cell(prod), cell(code(a.Location)), a.Algorithm, crit, cell(a.Owner), cell(f.Fix.Title))
+	}
+	b.WriteString("\n")
+}
