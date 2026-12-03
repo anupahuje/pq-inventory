@@ -239,6 +239,8 @@ func (f *fakeGCP) serve(w http.ResponseWriter, r *http.Request) {
 		send(map[string]any{"keys": []map[string]any{
 			{"name": k + "bbb333", "keyAlgorithm": "KEY_ALG_RSA_1024", "keyOrigin": "USER_PROVIDED", "keyType": "USER_MANAGED", "disabled": true},
 		}})
+	case "/crm/v1/" + pr:
+		send(map[string]any{"projectId": "example-project", "labels": map[string]string{"team": "platform", "criticality": "high", "data-retention": "7y"}})
 	default:
 		f.t.Errorf("unexpected request %s %s", r.Method, r.URL)
 		http.NotFound(w, r)
@@ -638,5 +640,41 @@ func TestRecipes(t *testing.T) {
 	m.Finalize()
 	if fx := b.For(policy.Finding{Asset: m, Classification: prof.Classify(m)}); fx.RecipeID != "gcp-managed-certificate" || fx.Action != fix.ActionCannotFixYet {
 		t.Errorf("managed certificate: %s/%s", fx.RecipeID, fx.Action)
+	}
+}
+
+func TestProjectLabelsGiveOwnerAndTags(t *testing.T) {
+	f := newFake(t)
+	as, _ := scan(t, f)
+	if len(as) == 0 {
+		t.Fatal("no assets")
+	}
+	for _, a := range as {
+		if a.Owner == "" {
+			t.Errorf("%s: no owner from project labels", a.Location)
+		}
+		if !hasTag(a.Tags, asset.TagCritical) || !hasTag(a.Tags, asset.TagLongLivedData) {
+			t.Errorf("%s: tags %v, want critical and long-lived-data", a.Location, a.Tags)
+		}
+		if a.Product == "" {
+			t.Errorf("%s: no product", a.Location)
+		}
+	}
+}
+
+func hasTag(tags []string, t string) bool {
+	for _, x := range tags {
+		if x == t {
+			return true
+		}
+	}
+	return false
+}
+
+func TestLongRetention(t *testing.T) {
+	for v, want := range map[string]bool{"7y": true, "10-years": true, "permanent": true, "90d": false, "18m": true, "6m": false, "": false} {
+		if got := longRetention(v); got != want {
+			t.Errorf("longRetention(%q) = %v", v, got)
+		}
 	}
 }

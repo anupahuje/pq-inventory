@@ -300,7 +300,7 @@ func (c *collector) kmsKey(ctx context.Context, k kmsKey, unknown map[string]boo
 		if !known {
 			unknown[raw] = true
 		}
-		c.emit(asset.CryptoAsset{
+		ca := asset.CryptoAsset{
 			Location:   k.Name,
 			Usage:      usage,
 			Algorithm:  name,
@@ -308,9 +308,10 @@ func (c *collector) kmsKey(ctx context.Context, k kmsKey, unknown map[string]boo
 			Exposure:   asset.ExposureInternal,
 			Confidence: conf,
 			Evidence:   asset.Evidence{Observed: observed},
-			Owner:      k.Labels["owner"],
 			Attributes: a,
-		})
+		}
+		ApplyLabels(&ca, k.Labels)
+		c.emit(ca)
 	}
 
 	if len(order) == 0 {

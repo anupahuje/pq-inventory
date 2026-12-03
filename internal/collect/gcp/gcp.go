@@ -273,6 +273,9 @@ type collector struct {
 	now     time.Time
 	assets  []asset.CryptoAsset
 	notes   []asset.Note
+	// labels are the project's labels; they give every asset a default
+	// owner and criticality tags.
+	labels map[string]string
 }
 
 func (c *collector) note(probe, detail string) {
@@ -281,6 +284,10 @@ func (c *collector) note(probe, detail string) {
 
 func (c *collector) emit(a asset.CryptoAsset) {
 	a.Source = asset.SourceGCP
+	if a.Product == "" {
+		a.Product = productOf(a.Location)
+	}
+	ApplyLabels(&a, c.labels)
 	if a.Evidence.ObservedAt.IsZero() {
 		a.Evidence.ObservedAt = c.now
 	}
@@ -405,6 +412,7 @@ func Scan(ctx context.Context, opt Options) ([]asset.CryptoAsset, []asset.Note, 
 		c.timeout = 30 * time.Second
 	}
 
+	c.projectLabels(ctx)
 	c.scanKMS(ctx)
 	px := c.scanProxies(ctx)
 	c.scanSSLPolicies(ctx, px)
@@ -419,4 +427,102 @@ func Scan(ctx context.Context, opt Options) ([]asset.CryptoAsset, []asset.Note, 
 		return c.assets[i].Algorithm < c.assets[j].Algorithm
 	})
 	return c.assets, c.notes, ctx.Err()
+}
+
+// productOf names the Google Cloud product behind a resource name.
+func productOf(loc string) string {
+	switch {
+	case strings.Contains(loc, "/cryptoKeys/"):
+		return "Google Cloud KMS"
+	case strings.Contains(loc, "/serviceAccounts/"):
+		return "Google Cloud IAM (service account key)"
+	case strings.Contains(loc, "/sslPolicies/"), strings.Contains(loc, "TargetHttpsProxies"), strings.Contains(loc, "targetHttpsProxies"), strings.Contains(loc, "targetSslProxies"):
+		return "Google Cloud Load Balancing"
+	case strings.Contains(loc, "/sslCertificates/"):
+		return "Google Cloud Load Balancing (SSL certificate)"
+	case strings.Contains(loc, "certificatemanager"), strings.Contains(loc, "/certificates/"):
+		return "Google Cloud Certificate Manager"
+	}
+	return "Google Cloud"
+}
+
+// projectLabels reads the project's labels. Failure is not worth a note:
+// labels only add owners and tags.
+func (c *collector) projectLabels(ctx context.Context) {
+	var p struct {
+		Labels map[string]string `json:"labels"`
+	}
+	if err := c.get(ctx, c.ep.ResourceManager+"/v1/projects/"+url.PathEscape(c.project), nil, &p); err == nil {
+		c.labels = p.Labels
+	}
+}
+
+// Label keys and values that map to owners and tags. Google Cloud labels are
+// lowercase letters, digits, - and _.
+var (
+	ownerLabels     = []string{"owner", "team", "contact"}
+	criticalLabels  = map[string]bool{"criticality": true, "tier": true, "critical": true}
+	criticalValues  = map[string]bool{"critical": true, "high": true, "true": true, "tier0": true, "tier-0": true, "tier1": true, "tier-1": true, "mission-critical": true}
+	retentionLabels = []string{"data-retention", "data_retention", "retention"}
+)
+
+// ApplyLabels sets the owner (if unset) and tags from resource labels:
+// owner/team/contact give the owner; criticality=critical|high (or tier0/1)
+// tags critical; data-retention of a year or more, or long-lived-data=true,
+// tags long-lived-data.
+func ApplyLabels(a *asset.CryptoAsset, labels map[string]string) {
+	if len(labels) == 0 {
+		return
+	}
+	if a.Owner == "" {
+		for _, k := range ownerLabels {
+			if v := labels[k]; v != "" {
+				a.Owner = v
+				break
+			}
+		}
+	}
+	add := func(t string) {
+		for _, x := range a.Tags {
+			if x == t {
+				return
+			}
+		}
+		a.Tags = append(a.Tags, t)
+	}
+	for k, v := range labels {
+		if criticalLabels[k] && criticalValues[strings.ToLower(v)] {
+			add(asset.TagCritical)
+		}
+	}
+	if v := labels["long-lived-data"]; v == "true" {
+		add(asset.TagLongLivedData)
+	}
+	for _, k := range retentionLabels {
+		if v := strings.ToLower(labels[k]); v != "" && longRetention(v) {
+			add(asset.TagLongLivedData)
+		}
+	}
+}
+
+// longRetention reads values like 7y, 10-years, permanent, indefinite.
+func longRetention(v string) bool {
+	if v == "permanent" || v == "indefinite" || v == "forever" {
+		return true
+	}
+	n := 0
+	i := 0
+	for ; i < len(v) && v[i] >= '0' && v[i] <= '9'; i++ {
+		n = n*10 + int(v[i]-'0')
+	}
+	unit := strings.TrimLeft(v[i:], "-_")
+	switch {
+	case strings.HasPrefix(unit, "y"):
+		return n >= 1
+	case strings.HasPrefix(unit, "m"):
+		return n >= 12
+	case strings.HasPrefix(unit, "d"):
+		return n >= 365
+	}
+	return false
 }

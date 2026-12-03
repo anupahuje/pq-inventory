@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"net"
+	"net/http"
 	"strings"
 	"sync"
 
@@ -165,10 +166,60 @@ func (s *Scanner) scanTLS(ctx context.Context, host, port string, exp asset.Expo
 		return fmt.Errorf("tls %s: %w", net.JoinHostPort(host, port), err)
 	}
 	r.Exposure = exp
+	product := s.serverProduct(ctx, host, port)
 	for _, a := range TLSAssets(r) {
+		if a.Product == "" && product != "" {
+			a.Product = product
+		}
 		emit(a)
 	}
 	return nil
+}
+
+// serverProduct makes one HEAD request to / and returns the Server header
+// (plus X-Powered-By), which is how a TLS endpoint names its software.
+// It returns "" when the server says nothing.
+func (s *Scanner) serverProduct(ctx context.Context, host, port string) string {
+	if s.HTTP == nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, "https://"+net.JoinHostPort(host, port)+"/", nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("User-Agent", "pq-inventory")
+	resp, err := s.HTTP.Do(req)
+	if err != nil {
+		return ""
+	}
+	resp.Body.Close()
+	return ProductFromHeaders(resp.Header)
+}
+
+// ProductFromHeaders builds a product string from response headers.
+func ProductFromHeaders(h http.Header) string {
+	clean := func(v string) string {
+		v = strings.TrimSpace(v)
+		if len(v) > 80 {
+			v = v[:80]
+		}
+		return strings.Map(func(r rune) rune {
+			if r < 0x20 || r == 0x7f {
+				return -1
+			}
+			return r
+		}, v)
+	}
+	parts := []string{}
+	if v := clean(h.Get("Server")); v != "" {
+		parts = append(parts, v)
+	}
+	if v := clean(h.Get("X-Powered-By")); v != "" {
+		parts = append(parts, v)
+	}
+	return strings.Join(parts, ", ")
 }
 
 // TLSAssets turns probe results into assets. It is pure, so it is unit-tested.
@@ -310,10 +361,17 @@ func ChainAssets(host, loc string, chain []*x509.Certificate, exp asset.Exposure
 		if i == 0 && verifyErr != "" {
 			attrs["chain_verification_error"] = verifyErr
 		}
+		product := ""
+		if i > 0 {
+			product = "Certificate authority"
+			if len(c.Subject.Organization) > 0 {
+				product = c.Subject.Organization[0] + " (certificate authority)"
+			}
+		}
 		a := asset.CryptoAsset{
 			Source: asset.SourceExternal, Location: location, Usage: asset.UsageCertificate,
 			Algorithm: alg, KeyBits: bits, Exposure: exp, Confidence: asset.ConfidenceHigh,
-			Fingerprint: fp, Attributes: attrs,
+			Fingerprint: fp, Attributes: attrs, Product: product,
 			Evidence: asset.Evidence{Observed: fmt.Sprintf("%s certificate %q has a %s key, is signed with %s, and expires %s.",
 				pos, c.Subject.CommonName, alg, c.SignatureAlgorithm, c.NotAfter.UTC().Format("2006-01-02"))},
 		}

@@ -635,3 +635,11 @@ func TestRecipes(t *testing.T) {
 		}
 	}
 }
+
+func TestTopicTags(t *testing.T) {
+	got := TopicTags([]string{"go", "critical", "long-lived-data", "platform"})
+	want := []string{asset.TagCritical, asset.TagLongLivedData, asset.TagWidelyDependedOn}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("TopicTags = %v, want %v", got, want)
+	}
+}

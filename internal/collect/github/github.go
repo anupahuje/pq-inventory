@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -271,12 +272,13 @@ func escPath(p string) string {
 }
 
 type repo struct {
-	Name       string `json:"name"`
-	FullName   string `json:"full_name"`
-	Archived   bool   `json:"archived"`
-	Fork       bool   `json:"fork"`
-	Private    bool   `json:"private"`
-	Visibility string `json:"visibility"`
+	Name       string   `json:"name"`
+	FullName   string   `json:"full_name"`
+	Archived   bool     `json:"archived"`
+	Fork       bool     `json:"fork"`
+	Private    bool     `json:"private"`
+	Visibility string   `json:"visibility"`
+	Topics     []string `json:"topics"`
 	Owner      struct {
 		Login string `json:"login"`
 	} `json:"owner"`
@@ -307,12 +309,24 @@ type scanner struct {
 	notes  []asset.Note
 	seen   map[string]bool
 	now    time.Time
+	topics map[string][]string // repo full name -> topics
 }
 
 func (s *scanner) emit(a asset.CryptoAsset) {
 	a.Source = asset.SourceGitHub
 	if a.Exposure == "" {
 		a.Exposure = asset.ExposureInternet
+	}
+	if a.Product == "" {
+		a.Product = productOf(a)
+	}
+	if login, ok := strings.CutPrefix(a.Location, "github:user/"); ok && a.Owner == "" {
+		a.Owner = "@" + strings.SplitN(login, "/", 2)[0]
+	}
+	for _, t := range TopicTags(s.topics[a.Attributes["repo"]]) {
+		if !slices.Contains(a.Tags, t) {
+			a.Tags = append(a.Tags, t)
+		}
 	}
 	a.Evidence.ObservedAt = s.now
 	a.Finalize()
@@ -348,7 +362,7 @@ func Scan(ctx context.Context, opt Options) ([]asset.CryptoAsset, []asset.Note, 
 	if maxRepos <= 0 {
 		maxRepos = defaultMaxRepos
 	}
-	s := &scanner{c: c, org: org, seen: map[string]bool{}, now: time.Now().UTC()}
+	s := &scanner{c: c, org: org, seen: map[string]bool{}, now: time.Now().UTC(), topics: map[string][]string{}}
 
 	repos, truncated, err := listRepos(ctx, c, org, maxRepos)
 	if err != nil {
@@ -363,6 +377,9 @@ func Scan(ctx context.Context, opt Options) ([]asset.CryptoAsset, []asset.Note, 
 			return nil, s.notes, errors.New("github: token rejected (HTTP 401)")
 		}
 		return nil, s.notes, fmt.Errorf("github: list repositories: %s", c.redact(err.Error()))
+	}
+	for _, r := range repos {
+		s.topics[r.full()] = r.Topics
 	}
 	if truncated {
 		s.note(s.target(), "repos", fmt.Sprintf("stopped after %d repositories (MaxRepos); raise the limit to scan the rest", maxRepos))
@@ -518,4 +535,36 @@ func Check(ctx context.Context, opt Options) []string {
 		}
 	}
 	return problems
+}
+
+// productOf names what a GitHub asset is.
+func productOf(a asset.CryptoAsset) string {
+	switch {
+	case a.Attributes["purpose"] == "deploy-key":
+		return "GitHub deploy key"
+	case a.Attributes["tool"] != "":
+		return a.Attributes["tool"] + " (GitHub Actions)"
+	case strings.Contains(a.Location, "/gpg/"), strings.Contains(a.Location, "/gpg-"):
+		return "GitHub GPG signing key"
+	case strings.HasPrefix(a.Location, "github:user/"):
+		return "GitHub signing key"
+	}
+	return "GitHub"
+}
+
+// TopicTags maps repository topics to priority tags. GitHub topics are
+// lowercase with hyphens.
+func TopicTags(topics []string) []string {
+	var out []string
+	for _, t := range topics {
+		switch t {
+		case "critical", "mission-critical", "tier-0", "tier-1", "tier0", "tier1":
+			out = append(out, asset.TagCritical)
+		case "long-lived-data", "data-retention", "regulated-data":
+			out = append(out, asset.TagLongLivedData)
+		case "widely-depended-on", "shared-library", "platform", "sdk":
+			out = append(out, asset.TagWidelyDependedOn)
+		}
+	}
+	return out
 }
