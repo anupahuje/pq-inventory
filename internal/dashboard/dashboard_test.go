@@ -103,7 +103,7 @@ func TestPagesRender(t *testing.T) {
 
 	t.Run("findings", func(t *testing.T) {
 		_, body := get(t, h, "/findings")
-		mustContain(t, body, "9 findings.", "Critical", "High", "Medium", "Post-quantum ready", "Legacy", "At risk", "Stopgap", "Unknown", "Post-quantum ready",
+		mustContain(t, body, "9 findings.", "Critical", "High", "Medium", "Post-quantum ready", "Weak even today", "Breaks with a quantum computer", "Fine for now", "Needs a manual check", "Quantum-safe", "Quantum safety",
 			">guidance</span>", ">inference</span>", ">no rule</span>", `name="system"`, `name="factor"`, `name="risk"`, `name="status"`, `name="source"`, `name="exposure"`, `name="basis"`, `name="q"`)
 		for _, f := range fs {
 			mustContain(t, body, "/findings/"+f.Asset.ID)
@@ -158,9 +158,9 @@ func TestPagesRender(t *testing.T) {
 
 	t.Run("changes", func(t *testing.T) {
 		_, body := get(t, h, "/changes")
-		mustContain(t, body, "New", "Changed", "Gone", "status: Stopgap → At risk", "risk: Medium → Critical", "ssh://old.example.com:22", "no longer observed")
+		mustContain(t, body, "New", "Changed", "Gone", "quantum safety: Fine for now → Breaks with a quantum computer", "risk: Medium → Critical", "ssh://old.example.com:22", "no longer observed")
 		_, body = get(t, h, "/changes?kind=gone")
-		mustNotContain(t, body, "first seen", "status: Stopgap")
+		mustNotContain(t, body, "first seen", "quantum safety: Fine for now")
 		mustContain(t, body, "DSA-1024")
 	})
 

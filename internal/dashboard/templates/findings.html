@@ -10,7 +10,7 @@
 </form>
 <p class="muted small mb-3">{{if .Active}}{{.Matched}} of {{.Total}} findings match.{{else}}{{.Total}} findings.{{end}}{{if .Truncated}} Showing the first {{.Shown}}: narrow the filters to see the rest.{{end}}</p>
 {{if .Rows}}
-<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Risk</th><th>Finding</th><th>System</th><th>Who fixes it</th><th>Status</th><th>Basis</th><th>Factors</th><th>Exposure</th></tr></thead><tbody>
+<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Risk</th><th>Finding</th><th>System</th><th>Who fixes it</th><th>Quantum safety</th><th>Basis</th><th>Factors</th><th>Exposure</th></tr></thead><tbody>
 {{range .Rows}}<tr>
   <td>{{template "tier" .}}</td>
   <td class="wide"><a class="t-title" href="{{.URL}}">{{.Title}}</a><div class="sub mono">{{.Algorithm}}{{if .Size}} · {{.Size}}{{end}} · {{.Location}}</div></td>

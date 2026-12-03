@@ -160,15 +160,15 @@ func factorLabel(n string) string {
 func statusLabel(s policy.Status) string {
 	switch s {
 	case policy.StatusLegacy:
-		return "Legacy"
+		return "Weak even today"
 	case policy.StatusAtRisk:
-		return "At risk"
+		return "Breaks with a quantum computer"
 	case policy.StatusStopgap:
-		return "Stopgap"
+		return "Fine for now"
 	case policy.StatusPQReady:
-		return "Post-quantum ready"
+		return "Quantum-safe"
 	}
-	return "Unknown"
+	return "Needs a manual check"
 }
 
 // statusState maps a status onto the design system's state dots.
@@ -518,10 +518,10 @@ func selects(f filter, all []findingView) []selectView {
 		sel("factor", "Factor", f.Factor, factors),
 		sel("risk", "Risk", f.Risk, levels),
 		sel("fixed_by", "Who fixes it", f.FixedBy, []opt{{Value: "you", Label: "You"}, {Value: "provider", Label: "Provider"}}),
-		sel("status", "Status", f.Status, []opt{
-			{Value: "not-approved", Label: "Not approved (legacy or at risk)"},
-			{Value: "legacy", Label: "Legacy"}, {Value: "at-risk", Label: "At risk"}, {Value: "stopgap", Label: "Stopgap"},
-			{Value: "unknown", Label: "Unknown"}, {Value: "pq-ready", Label: "Post-quantum ready"}}),
+		sel("status", "Quantum safety", f.Status, []opt{
+			{Value: "not-approved", Label: "Must be replaced (either of the next two)"},
+			{Value: "legacy", Label: "Weak even today"}, {Value: "at-risk", Label: "Breaks with a quantum computer"}, {Value: "stopgap", Label: "Fine for now"},
+			{Value: "unknown", Label: "Needs a manual check"}, {Value: "pq-ready", Label: "Quantum-safe"}}),
 		sel("source", "Source", f.Source, sources),
 		sel("exposure", "Exposure", f.Exposure, []opt{{Value: "internet", Label: "Internet"}, {Value: "internal", Label: "Internal"}, {Value: "unknown", Label: "Unknown"}}),
 		sel("basis", "Basis", f.Basis, []opt{{Value: "guidance", Label: "Guidance"}, {Value: "inference", Label: "Inference (status or reason)"}}),
@@ -814,7 +814,7 @@ func buildChanges(cs []Change, current map[string]bool) (out []changeView, count
 					v.Diff = append(v.Diff, fmt.Sprintf("%s: %s → %s", what, orDash(from), orDash(to)))
 				}
 			}
-			add("status", b.StatusLabel, v.F.StatusLabel)
+			add("quantum safety", b.StatusLabel, v.F.StatusLabel)
 			add("risk", b.TierName, v.F.TierName)
 			add("algorithm", b.Algorithm, v.F.Algorithm)
 			add("size", b.Size, v.F.Size)
