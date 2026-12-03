@@ -1,0 +1,5 @@
+{
+  "name": "example-web",
+  "engines": { "node": ">=20" },
+  "dependencies": { "jose": "^5.2.0", "elliptic": "6.5.4" }
+}

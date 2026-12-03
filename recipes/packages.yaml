@@ -1,0 +1,94 @@
+# Fix recipes for library, toolchain and base-image findings from
+# internal/packages (usage: library). The first matching recipe wins.
+# Placeholders: {location} {algorithm} {product} {product_version}
+# {min_pq_version} {pq_feature} {table_source} {note}.
+# Every recipe is limited to usage: library, so it cannot take findings from
+# other collectors.
+recipes:
+  - id: packages-pairing-library
+    match: {usage: [library], family: [pairing]}
+    action: cannot-fix-yet
+    title: Plan a migration away from pairing-based cryptography ({product})
+    steps:
+      - "{product} {product_version} at {location} is a pairing-based cryptography library ({algorithm}). The advisory lists pairing-based cryptography as not approved, and no version of the library changes that: there is no post-quantum pairing, so upgrading does not help."
+      - "Find what it is used for (BLS signature aggregation, threshold signatures, zero-knowledge proof verification, identity-based encryption) and record the system in the mitigation plan with its owner and how long its signatures or proofs must stay trustworthy."
+      - "Where aggregation is not required, plan to replace the signatures with ML-DSA. Where the protocol requires pairings (for example a blockchain consensus rule), the fix depends on that protocol: track its post-quantum roadmap and record the dependency."
+    references:
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+      - https://csrc.nist.gov/pubs/fips/204/final
+
+  - id: packages-runtime-upgrade
+    match: {usage: [library], algorithm: [classical-only-library], attr: {kind: [runtime], min_pq_version: "*"}}
+    action: upgrade
+    title: Upgrade {product} from {product_version} to {min_pq_version} or later
+    steps:
+      - "{product} {product_version} at {location} is below {min_pq_version}, the first version with: {pq_feature}. Source: {table_source}"
+      - "Go: set the go line in go.mod to 1.24 or later and build with that toolchain; crypto/tls then offers X25519MLKEM768 unless CurvePreferences or GODEBUG tlsmlkem=0 turns it off. Go 1.26 adds SecP384r1MLKEM1024 and Go 1.27 adds crypto/mldsa."
+      - "Node.js: move to 22.20.0 or later on the 22 line, or 24.5.0 or later (official builds bundle OpenSSL 3.5), then check with: node -p process.versions.openssl"
+      - "Java: move to JDK 24 or later for the ML-KEM and ML-DSA APIs, and JDK 27 or later for hybrid TLS 1.3 key exchange by default. OpenSSL-based stacks: move to OpenSSL 3.5 or later."
+      - "If the finding is a Dockerfile FROM line, change the image tag, rebuild, and redeploy. Then run pq-inventory with --domains against the service to confirm what it negotiates."
+    references:
+      - https://go.dev/doc/go1.24
+      - https://nodejs.org/en/blog/release/v22.20.0
+      - https://openjdk.org/jeps/496
+      - https://openjdk.org/jeps/527
+      - https://openssl-library.org/news/openssl-3.5-notes/
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: packages-upgrade-to-version
+    match: {usage: [library], algorithm: [classical-only-library], attr: {min_pq_version: "*"}}
+    action: upgrade
+    title: Upgrade {product} from {product_version} to {min_pq_version} or later
+    steps:
+      - "Upgrade {product} from {product_version} to {min_pq_version} or later; then enable {pq_feature}."
+      - "The version is declared at {location}. Change the requirement, regenerate the lockfile with your package manager, and run your tests. Source for the version: {table_source}"
+      - "Upgrading only makes post-quantum possible. Check the configuration and the calling code afterwards: {note}"
+    references:
+      - https://github.com/mvdmanish4/pq-inventory/blob/main/internal/packages/libraries.yaml
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: packages-no-pq-release
+    match: {usage: [library], algorithm: [classical-only-library], attr: {pq_support: [none]}}
+    action: cannot-fix-yet
+    title: No version of {product} has post-quantum algorithms; plan a replacement
+    steps:
+      - "{product} {product_version} at {location}: no release has ML-KEM, ML-DSA or hybrid post-quantum key exchange, so upgrading does not help. {note} Source: {table_source}"
+      - "Find what your code uses it for. If it only handles symmetric cryptography or hashing, record that and close the item."
+      - "If it signs tokens, does key exchange or handles keys, record it in the mitigation plan and plan a move to a library that has ML-DSA or ML-KEM for the same job, or track the cited issue or changelog for upstream support."
+    references:
+      - https://github.com/mvdmanish4/pq-inventory/blob/main/internal/packages/libraries.yaml
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: packages-pq-capable
+    match: {usage: [library], algorithm: [pq-capable-library]}
+    action: none
+    title: "{product} {product_version} can do post-quantum; check that it is configured"
+    steps:
+      - "{product} {product_version} at {location} has: {pq_feature}. No upgrade is needed."
+      - "A capable library is not proof of use. Check the configuration and the calling code, and confirm with the findings from the other collectors (negotiated TLS groups, token and certificate algorithms). {note}"
+    references:
+      - https://github.com/mvdmanish4/pq-inventory/blob/main/internal/packages/libraries.yaml
+
+  - id: packages-version-unknown
+    match: {usage: [library], algorithm: [library-pq-unknown], attr: {min_pq_version: "*"}}
+    action: upgrade
+    title: Find the version of {product} in use; post-quantum needs {min_pq_version} or later
+    steps:
+      - "{product} at {location} could not be classified because the version is not pinned or the tag floats. The first version with {pq_feature} is {min_pq_version}. Source: {table_source}"
+      - "Read the resolved version from the lockfile or the running system (for an image: run it and print the runtime version). {note}"
+      - "Pin a version at or above {min_pq_version} so that the next scan can classify it."
+    references:
+      - https://github.com/mvdmanish4/pq-inventory/blob/main/internal/packages/libraries.yaml
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: packages-support-unconfirmed
+    match: {usage: [library], algorithm: [library-pq-unknown]}
+    action: upgrade
+    title: Check whether {product} supports post-quantum algorithms
+    steps:
+      - "{product} at {location} is a cryptography dependency or base image for which pq-inventory has no confirmed post-quantum claim. {note}"
+      - "Check the product's release notes (start at {table_source}) for ML-KEM, ML-DSA or hybrid key exchange, and for a base image print the OpenSSL version inside it: ML-KEM and ML-DSA need OpenSSL 3.5.0 or later."
+      - "Record the result with the owner. If no version supports post-quantum, add the dependency to the mitigation plan."
+    references:
+      - https://github.com/mvdmanish4/pq-inventory/blob/main/internal/packages/libraries.yaml
+      - https://openssl-library.org/news/openssl-3.5-notes/

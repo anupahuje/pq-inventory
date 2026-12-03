@@ -1,0 +1,9 @@
+{
+    "packages": [
+        {"name": "firebase/php-jwt", "version": "v6.10.0"},
+        {"name": "example/unrelated", "version": "1.0.0"}
+    ],
+    "packages-dev": [
+        {"name": "phpseclib/phpseclib", "version": "3.0.37"}
+    ]
+}

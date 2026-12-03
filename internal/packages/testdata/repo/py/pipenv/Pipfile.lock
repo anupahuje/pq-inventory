@@ -1,0 +1,10 @@
+{
+    "_meta": {"hash": {"sha256": "example"}},
+    "default": {
+        "paramiko": {"version": "==3.4.0"},
+        "liboqs-python": {"version": "==0.12.0"}
+    },
+    "develop": {
+        "pyjwt": {"version": "==2.8.0"}
+    }
+}

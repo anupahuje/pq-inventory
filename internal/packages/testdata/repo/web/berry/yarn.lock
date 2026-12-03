@@ -1,0 +1,15 @@
+__metadata:
+  version: 8
+  cacheKey: 10
+
+"@noble/curves@npm:^1.4.0":
+  version: 1.9.2
+  resolution: "@noble/curves@npm:1.9.2"
+  languageName: node
+  linkType: hard
+
+"jose@npm:^6.0.0, jose@npm:^6.1.0":
+  version: 6.1.0
+  resolution: "jose@npm:6.1.0"
+  languageName: node
+  linkType: hard

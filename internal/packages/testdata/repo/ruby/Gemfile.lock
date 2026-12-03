@@ -1,0 +1,13 @@
+GEM
+  remote: https://rubygems.example/
+  specs:
+    jwt (2.8.1)
+      base64
+    net-ssh (7.2.3)
+    rack (3.0.9)
+
+PLATFORMS
+  ruby
+
+DEPENDENCIES
+  jwt (~> 2.8)
