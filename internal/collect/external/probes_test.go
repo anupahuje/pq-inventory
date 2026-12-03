@@ -204,3 +204,18 @@ func TestProbeWithSNIAndDialHook(t *testing.T) {
 		t.Fatalf("summary: %+v", sum)
 	}
 }
+
+func TestManagedTLS(t *testing.T) {
+	cases := map[[2]string]string{
+		{"svc-abc123-ue.a.run.app", "Google Frontend"}: "Google Cloud Run",
+		{"example.test", "Vercel"}:                     "Vercel",
+		{"site.netlify.app", ""}:                       "Netlify",
+		{"example.test", "nginx/1.27.0"}:               "",
+		{"run.app.example.test", "Google Frontend"}:    "",
+	}
+	for in, want := range cases {
+		if got := ManagedTLS(in[0], in[1]); got != want {
+			t.Errorf("ManagedTLS(%q, %q) = %q, want %q", in[0], in[1], got, want)
+		}
+	}
+}

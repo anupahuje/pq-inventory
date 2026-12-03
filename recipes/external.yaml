@@ -50,6 +50,29 @@ recipes:
     steps:
       - "{algorithm} is post-quantum. Keep it, and remove classical-only options when your clients allow it."
 
+  # Endpoints whose TLS a platform terminates (Cloud Run, Vercel, ...):
+  # the owner cannot change groups or the certificate.
+  - id: tls-managed-key-exchange
+    match: {source: [external], usage: [key-exchange], status: [at-risk, legacy, unknown, stopgap], attr: {tls_managed_by: "*"}}
+    action: cannot-fix-yet
+    title: "{tls_managed_by} still accepts {algorithm} on {location}: record it and ask the provider"
+    steps:
+      - "{tls_managed_by} terminates TLS for {location} and chooses the key exchange groups; there is no setting for you to remove {algorithm}."
+      - "Record the endpoint in the mitigation plan. Ask the provider when it will drop weaker groups and whether it offers a stricter TLS policy; or put the service behind a load balancer whose TLS policy you control."
+    references:
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+      - https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors
+
+  - id: tls-managed-certificate
+    match: {source: [external], usage: [certificate], status: [at-risk, legacy, unknown], attr: {tls_managed_by: "*"}}
+    action: cannot-fix-yet
+    title: "{tls_managed_by} issues the {algorithm} certificate for {location}: record it and ask the provider"
+    steps:
+      - "{tls_managed_by} issues and renews this certificate (expires {not_after}); you cannot choose its key type."
+      - "Record it in the mitigation plan and ask the provider for its P-384 and ML-DSA certificate roadmap. If you need control now, serve the service from your own domain behind a load balancer with a certificate you manage."
+    references:
+      - https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors
+
   - id: ssh-kex
     match: {source: [external], location_prefix: ["ssh://"], usage: [key-exchange], attr: {role: ["classical-fallback"]}}
     action: tls-config

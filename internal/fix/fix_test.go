@@ -44,6 +44,10 @@ func TestRecipes(t *testing.T) {
 		{asset.CryptoAsset{Source: "external", Location: "ca:R3", Usage: "certificate", Algorithm: "RSA-2048",
 			Attributes: map[string]string{"chain_position": "intermediate"}}, "cert-ca-managed", ActionCannotFixYet},
 		{asset.CryptoAsset{Source: "external", Location: "h:443", Usage: "protocol", Algorithm: "TLS-1.2"}, "tls-enable-13", ActionUpgrade},
+		{asset.CryptoAsset{Source: "external", Location: "s.a.run.app:443", Usage: "key-exchange", Algorithm: "X25519",
+			Attributes: map[string]string{"role": "accepted", "tls_managed_by": "Google Cloud Run"}}, "tls-managed-key-exchange", ActionCannotFixYet},
+		{asset.CryptoAsset{Source: "external", Location: "s.a.run.app:443", Usage: "certificate", Algorithm: "ECDSA-P256",
+			Attributes: map[string]string{"chain_position": "leaf", "not_after": "2027-01-01", "tls_managed_by": "Google Cloud Run"}}, "tls-managed-certificate", ActionCannotFixYet},
 		{asset.CryptoAsset{Source: "repo", Location: "a.py:1", Usage: "signature", Algorithm: "RSA-1024"}, "generic-legacy", ActionUpgrade},
 	}
 	for _, c := range cases {

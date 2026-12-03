@@ -198,13 +198,55 @@ func (s *Scanner) scanTLSEndpoint(ctx context.Context, ep endpoint, exp asset.Ex
 	if ep.SNI == "" {
 		product = s.serverProduct(ctx, ep.Host, ep.Port)
 	}
+	managed := ManagedTLS(r.Host, product)
 	for _, a := range TLSAssets(r) {
 		if a.Product == "" && product != "" {
 			a.Product = product
 		}
+		if managed != "" && !strings.HasPrefix(a.Location, "ca:") {
+			if a.Attributes == nil {
+				a.Attributes = map[string]string{}
+			}
+			a.Attributes["tls_managed_by"] = managed
+		}
 		emit(a)
 	}
 	return nil
+}
+
+// managedHosts are platform hostnames whose TLS the platform terminates:
+// customers cannot choose key exchange groups, versions or the certificate.
+var managedHosts = []struct{ suffix, name string }{
+	{".run.app", "Google Cloud Run"},
+	{".appspot.com", "Google App Engine"},
+	{".cloudfunctions.net", "Google Cloud Functions"},
+	{".web.app", "Firebase Hosting"},
+	{".firebaseapp.com", "Firebase Hosting"},
+	{".vercel.app", "Vercel"},
+	{".netlify.app", "Netlify"},
+	{".github.io", "GitHub Pages"},
+	{".pages.dev", "Cloudflare Pages"},
+}
+
+// ManagedTLS names the platform that terminates TLS for host, from the
+// host name or the Server header, or returns "" when the owner controls it.
+func ManagedTLS(host, product string) string {
+	h := strings.ToLower(strings.TrimSuffix(host, "."))
+	for _, m := range managedHosts {
+		if strings.HasSuffix(h, m.suffix) {
+			return m.name
+		}
+	}
+	p := strings.ToLower(product)
+	switch {
+	case strings.Contains(p, "vercel"):
+		return "Vercel"
+	case strings.Contains(p, "netlify"):
+		return "Netlify"
+	case p == "github.com":
+		return "GitHub Pages"
+	}
+	return ""
 }
 
 // serverProduct makes one HEAD request to / and returns the Server header

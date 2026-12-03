@@ -188,6 +188,9 @@ func BuildTLS(fs []policy.Finding) []TLSEndpoint {
 		if at["upgrade_blocked"] != "" {
 			x.cantFix = at["upgrade_blocked"]
 		}
+		if m := at["tls_managed_by"]; m != "" && x.cantFix == "" {
+			x.cantFix = "TLS is terminated by " + m + ", which does not let customers choose groups, versions or the certificate"
+		}
 		// Versions seen on the wire.
 		if v := at["tls_version"]; v != "" {
 			switch v {
