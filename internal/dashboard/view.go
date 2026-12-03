@@ -189,10 +189,10 @@ func statusState(s policy.Status) string {
 // Risk is how the dashboard shows a finding's tier. Tiers 3 (stopgap) and
 // 4 (unknown) share the Medium level.
 var risks = []struct{ Value, Label, Note, Sev string }{
-	{"critical", "Critical", "not approved, and internet-facing or another priority factor", "critical"},
-	{"high", "High", "not approved", "high"},
+	{"critical", "Critical", "must change, and exposed to the internet or business-critical", "critical"},
+	{"high", "High", "must change, lower urgency", "high"},
 	{"medium", "Medium", "stopgap or no rule: allowed for now, or check by hand", "medium"},
-	{"ready", "PQ ready", "post-quantum ready, nothing to do", "ok"},
+	{"ready", "PQ ready", "already safe, nothing to do", "ok"},
 }
 
 func riskOf(t int) string {
@@ -596,7 +596,7 @@ func buildOverview(r *report.Report, trend []TrendPoint, conns []ConnectionStatu
 	for _, r := range risks {
 		note := r.Note
 		if r.Value == "medium" {
-			note = fmt.Sprintf("%d stopgap, %d with no rule to check by hand", tierCount[3], tierCount[4])
+			note = fmt.Sprintf("%d fine for now, %d to check by hand", tierCount[3], tierCount[4])
 		}
 		o.Tiers = append(o.Tiers, tile{Label: r.Label, Note: note, Value: byRisk[r.Value], Sev: r.Sev, URL: "/findings?risk=" + r.Value})
 	}
