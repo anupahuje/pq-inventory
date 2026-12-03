@@ -123,7 +123,7 @@ func (r *Report) Verdict() string {
 		s.Assets, plural(s.Assets, "use", "uses"), bad, isAre(bad), r.Profile.Name, s.ByStatus["stopgap"], isAre(s.ByStatus["stopgap"]),
 		s.ByStatus["pq-ready"], isAre(s.ByStatus["pq-ready"]))
 	if s.TLSEndpoints > 0 {
-		fmt.Fprintf(&b, " %d of %d TLS %s negotiates post-quantum key exchange", s.TLSPQNegotiated, s.TLSEndpoints, plural(s.TLSEndpoints, "endpoint", "endpoints"))
+		fmt.Fprintf(&b, " %d of %d TLS %s %s post-quantum key exchange", s.TLSPQNegotiated, s.TLSEndpoints, plural(s.TLSEndpoints, "endpoint", "endpoints"), plural(s.TLSPQNegotiated, "negotiates", "negotiate"))
 		if s.TLSPQNotPreferred > 0 {
 			fmt.Fprintf(&b, "; %d more support it but choose classical", s.TLSPQNotPreferred)
 		}

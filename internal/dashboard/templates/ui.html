@@ -1,6 +1,6 @@
 {{/* Base components. Every page builds from these so tier, basis and state look the same everywhere. */}}
 
-{{define "tier"}}<span class="badge sev sev-{{.TierSev}} tier-{{.Tier}}" title="Tier {{.Tier}}: {{.TierName}}"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Tier {{.Tier}}</span>{{end}}
+{{define "tier"}}<span class="badge sev sev-{{.TierSev}} tier-{{.Tier}}" title="Risk: {{.TierName}}"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{{.TierName}}</span>{{end}}
 
 {{define "state"}}<span class="state state-{{.Kind}}"><span class="dot" aria-hidden="true"></span><span class="state-text">{{.Text}}</span></span>{{end}}
 
@@ -36,8 +36,7 @@
     <span class="badge sev sev-{{.Sev}}">{{.Label}}</span>
     <div class="cell-value">{{.Value}}</div>
     <div class="cell-note">{{.Note}}</div>
-  </a>{{end}}</div>
-<div class="cells cells-4">{{range .Factors}}
+  </a>{{end}}{{range .Factors}}
   <a class="cell{{if not .Value}} cell-zero{{end}}" {{if $.Static}}href="#findings"{{else}}href="{{.URL}}"{{end}}>
     <div class="label">{{.Label}}</div>
     <div class="cell-value">{{.Value}}</div>
@@ -74,7 +73,7 @@
 
 {{template "section" dict "N" "02" "T" "Why it is ranked here"}}
 <div class="card"><div class="card-body"><dl class="kv">
-  <dt>Tier</dt><dd>{{template "tier" .}} <span class="muted">{{.TierName}}</span></dd>
+  <dt>Risk</dt><dd>{{template "tier" .}}</dd>
   <dt>Priority factors</dt><dd>{{if .Factors}}<div class="stack">{{range .Factors}}<div><span class="chip{{if .Inferred}} inferred{{end}}"><span>{{factorLabel .Name}}</span>{{if .Inferred}}<span class="chip-inf">inferred</span>{{end}}</span> <span class="muted">Source: {{.Source}}</span></div>{{end}}</div>{{else}}<span class="muted">None of the advisory's factors apply (internet-facing, long-lived data, mission-critical, widely depended on).</span>{{end}}</dd>
   <dt>Score</dt><dd>{{.Score}} of 100 <span class="muted">({{.Severity}})</span></dd>
 </dl></div></div>

@@ -186,18 +186,35 @@ func statusState(s policy.Status) string {
 	return "off"
 }
 
-func tierName(t int) string {
+// Risk is how the dashboard shows a finding's tier. Tiers 3 (stopgap) and
+// 4 (unknown) share the Medium level.
+var risks = []struct{ Value, Label, Note, Sev string }{
+	{"critical", "Critical", "not approved, and internet-facing or another priority factor", "critical"},
+	{"high", "High", "not approved", "high"},
+	{"medium", "Medium", "stopgap or no rule: allowed for now, or check by hand", "medium"},
+	{"ready", "PQ ready", "post-quantum ready, nothing to do", "ok"},
+}
+
+func riskOf(t int) string {
 	switch t {
 	case 1:
-		return "Fix first"
+		return "critical"
 	case 2:
-		return "Then"
-	case 3:
-		return "Stopgap"
-	case 4:
-		return "Unknown"
+		return "high"
+	case 3, 4:
+		return "medium"
 	}
-	return "Post-quantum ready"
+	return "ready"
+}
+
+func tierName(t int) string {
+	r := riskOf(t)
+	for _, x := range risks {
+		if x.Value == r {
+			return x.Label
+		}
+	}
+	return r
 }
 
 // tierSev maps a tier onto the severity badge (colour and bars).
@@ -210,7 +227,7 @@ func tierSev(t int) string {
 	case 3:
 		return "medium"
 	case 4:
-		return "none"
+		return "medium"
 	}
 	return "ok"
 }
@@ -256,6 +273,7 @@ type fixView struct {
 type findingView struct {
 	ID, URL        string
 	Rank, Tier     int
+	Risk           string
 	TierName       string
 	TierSev        string
 	Title          string
@@ -317,7 +335,7 @@ func viewOf(f policy.Finding) findingView {
 	a, c := f.Asset, f.Classification
 	v := findingView{
 		ID: a.ID, URL: "/findings/" + url.PathEscape(a.ID),
-		Rank: f.Rank, Tier: f.Tier, TierName: tierName(f.Tier), TierSev: tierSev(f.Tier),
+		Rank: f.Rank, Tier: f.Tier, Risk: riskOf(f.Tier), TierName: tierName(f.Tier), TierSev: tierSev(f.Tier),
 		Algorithm: a.Algorithm, Location: a.Location, Usage: string(a.Usage), Source: string(a.Source),
 		Exposure: string(a.Exposure), Confidence: string(a.Confidence),
 		System: asset.SystemType(a), Status: string(c.Status), StatusLabel: statusLabel(c.Status), StatusState: statusState(c.Status),
@@ -387,12 +405,12 @@ func viewsOf(fs []policy.Finding) []findingView {
 // ---- filters ----
 
 type filter struct {
-	System, Factor, Tier, Status, Source, Exposure, Basis, Q string
+	System, Factor, Risk, Status, Source, Exposure, Basis, Q string
 }
 
 func filterFrom(q url.Values) filter {
 	g := func(k string) string { return strings.TrimSpace(q.Get(k)) }
-	return filter{System: g("system"), Factor: g("factor"), Tier: g("tier"), Status: g("status"),
+	return filter{System: g("system"), Factor: g("factor"), Risk: g("risk"), Status: g("status"),
 		Source: g("source"), Exposure: g("exposure"), Basis: g("basis"), Q: g("q")}
 }
 
@@ -405,7 +423,7 @@ func (f filter) match(v findingView) bool {
 	if f.Factor != "" && !strings.Contains(" "+v.FactorNames+" ", " "+f.Factor+" ") {
 		return false
 	}
-	if f.Tier != "" && fmt.Sprint(v.Tier) != f.Tier {
+	if f.Risk != "" && v.Risk != f.Risk {
 		return false
 	}
 	switch f.Status {
@@ -456,12 +474,12 @@ func sel(name, label, cur string, opts []opt) selectView {
 }
 
 func selects(f filter, all []findingView) []selectView {
-	var factors, tiers, sources []opt
+	var factors, levels, sources []opt
 	for _, d := range factorDefs {
 		factors = append(factors, opt{Value: d.Name, Label: d.Label})
 	}
-	for t := 1; t <= 5; t++ {
-		tiers = append(tiers, opt{Value: fmt.Sprint(t), Label: fmt.Sprintf("%d · %s", t, tierName(t))})
+	for _, r := range risks {
+		levels = append(levels, opt{Value: r.Value, Label: r.Label})
 	}
 	seen := map[string]bool{}
 	for _, v := range all {
@@ -476,7 +494,7 @@ func selects(f filter, all []findingView) []selectView {
 	return []selectView{
 		sel("system", "System", f.System, sys),
 		sel("factor", "Factor", f.Factor, factors),
-		sel("tier", "Tier", f.Tier, tiers),
+		sel("risk", "Risk", f.Risk, levels),
 		sel("status", "Status", f.Status, []opt{
 			{Value: "not-approved", Label: "Not approved (legacy or at risk)"},
 			{Value: "legacy", Label: "Legacy"}, {Value: "at-risk", Label: "At risk"}, {Value: "stopgap", Label: "Stopgap"},
@@ -525,10 +543,10 @@ type overviewView struct {
 	Factors    []tile
 	Systems    []systemCell
 	Other      int
-	Fix        []findingView
-	FixMore    int
-	Then       []findingView
-	ThenMore   int
+	Critical     []findingView
+	CriticalMore int
+	High         []findingView
+	HighMore     int
 	Spark      sparkView
 	Conns      []connView
 	NotesCount int
@@ -564,18 +582,30 @@ func buildOverview(r *report.Report, trend []TrendPoint, conns []ConnectionStatu
 		}
 		sysCount[v.System][st]++
 		switch {
-		case v.Tier == 1 && len(o.Fix) < overviewRows:
-			o.Fix = append(o.Fix, v)
-		case v.Tier == 2 && len(o.Then) < overviewRows:
-			o.Then = append(o.Then, v)
+		case v.Tier == 1 && len(o.Critical) < overviewRows:
+			o.Critical = append(o.Critical, v)
+		case v.Tier == 2 && len(o.High) < overviewRows:
+			o.High = append(o.High, v)
 		}
 	}
-	o.FixMore, o.ThenMore = tierCount[1]-len(o.Fix), tierCount[2]-len(o.Then)
-	notes := []string{"not approved, with a priority factor", "not approved, no factor", "allowed for now, not the target", "no rule matches: review by hand", "nothing to do"}
-	for t := 1; t <= 5; t++ {
-		o.Tiers = append(o.Tiers, tile{Label: tierName(t), Note: notes[t-1], Value: tierCount[t], Sev: tierSev(t), URL: fmt.Sprintf("/findings?tier=%d", t)})
+	o.CriticalMore, o.HighMore = tierCount[1]-len(o.Critical), tierCount[2]-len(o.High)
+	byRisk := map[string]int{}
+	for t, n := range tierCount {
+		byRisk[riskOf(t)] += n
 	}
+	for _, r := range risks {
+		note := r.Note
+		if r.Value == "medium" {
+			note = fmt.Sprintf("%d stopgap, %d with no rule to check by hand", tierCount[3], tierCount[4])
+		}
+		o.Tiers = append(o.Tiers, tile{Label: r.Label, Note: note, Value: byRisk[r.Value], Sev: r.Sev, URL: "/findings?risk=" + r.Value})
+	}
+	// Priority factors that have findings. Internet-facing always shows; the
+	// others appear once labels, topics or pq-inventory.yaml set them.
 	for _, d := range factorDefs {
+		if d.Name != policy.FactorInternetFacing && fCount[d.Name] == 0 {
+			continue
+		}
 		o.Factors = append(o.Factors, tile{Label: d.Label, Note: d.Note, Value: fCount[d.Name], Inferred: fInf[d.Name],
 			URL: "/findings?status=not-approved&factor=" + url.QueryEscape(d.Name)})
 	}
@@ -754,7 +784,7 @@ func buildChanges(cs []Change, current map[string]bool) (out []changeView, count
 				}
 			}
 			add("status", b.StatusLabel, v.F.StatusLabel)
-			add("tier", fmt.Sprint(b.Tier), fmt.Sprint(v.F.Tier))
+			add("risk", b.TierName, v.F.TierName)
 			add("algorithm", b.Algorithm, v.F.Algorithm)
 			add("size", b.Size, v.F.Size)
 			add("exposure", b.Exposure, v.F.Exposure)

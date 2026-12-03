@@ -23,21 +23,23 @@
   </div>
 </header>
 <div class="main"><main class="page" id="top">
-{{template "header" dict "Label" (printf "Report · %s" .O.Generated) "Title" "What to fix first" "Sub" .O.Verdict}}
+{{template "header" dict "Label" (printf "Report · %s" .O.Generated) "Title" "Cryptography risk" "Sub" .O.Verdict}}
+
+{{template "section" dict "N" "01" "T" "Risk"}}
 {{template "tiles" dict "Tiers" .O.Tiers "Factors" .O.Factors "Static" true}}
 
-{{template "section" dict "N" "01" "T" "Fix first" "More" (and .O.FixMore (printf "%d more below" .O.FixMore)) "MoreURL" "#findings"}}
-{{if .O.Fix}}<div class="rows">{{range .O.Fix}}{{template "frow" dict "F" . "Href" (printf "#f-%s" .ID)}}{{end}}</div>
-<p class="muted small mt-2">Tier 1: not approved under the {{.O.Profile.Name}} profile and at least one priority factor applies (internet-facing, long-lived data, mission-critical, widely depended on). Each chip names the factor and where it came from; dashed chips are inferred.</p>
-{{else}}<div class="empty"><div class="empty-title">Nothing in tier 1</div>No finding is both not approved and flagged by a priority factor.</div>{{end}}
-
-{{template "section" dict "N" "02" "T" "Then" "More" (and .O.ThenMore (printf "%d more below" .O.ThenMore)) "MoreURL" "#findings"}}
-{{if .O.Then}}<div class="rows">{{range .O.Then}}{{template "frow" dict "F" . "Href" (printf "#f-%s" .ID)}}{{end}}</div>
-{{else}}<div class="empty"><div class="empty-title">Nothing in tier 2</div>No finding is not approved without a priority factor.</div>{{end}}
-
-{{template "section" dict "N" "03" "T" "By system type"}}
+{{template "section" dict "N" "02" "T" "By system type"}}
 {{template "systems" dict "Systems" .O.Systems "Static" true}}
 <p class="muted small mt-2">"None found" means no scanned source reported one, not that none exist.</p>
+
+{{template "section" dict "N" "03" "T" "Critical" "More" (and .O.CriticalMore (printf "%d more below" .O.CriticalMore)) "MoreURL" "#findings"}}
+{{if .O.Critical}}<div class="rows">{{range .O.Critical}}{{template "frow" dict "F" . "Href" (printf "#f-%s" .ID)}}{{end}}</div>
+<p class="muted small mt-2">Critical: not approved under the {{.O.Profile.Name}} profile, and internet-facing or flagged by another priority factor (long-lived data, mission-critical, widely depended on). Each chip names the factor and where it came from; dashed chips are inferred.</p>
+{{else}}<div class="empty"><div class="empty-title">Nothing critical</div>No finding is both not approved and flagged by a priority factor.</div>{{end}}
+
+{{template "section" dict "N" "04" "T" "High" "More" (and .O.HighMore (printf "%d more below" .O.HighMore)) "MoreURL" "#findings"}}
+{{if .O.High}}<div class="rows">{{range .O.High}}{{template "frow" dict "F" . "Href" (printf "#f-%s" .ID)}}{{end}}</div>
+{{else}}<div class="empty"><div class="empty-title">Nothing high</div>Every finding that is not approved is already critical.</div>{{end}}
 
 {{if .T.Total}}<div class="page-head mt-8" id="tls"><div class="label">TLS 1.3 readiness</div><h1 class="page-title">Move TLS services to TLS 1.3</h1><p class="page-sub">The target for every TLS service: TLS 1.3 with hybrid post-quantum key exchange, weaker elliptic curves and deprecated DH groups removed, and TLS 1.2 with CNSA 1.0 suites only where TLS 1.3 is not possible.</p></div>
 {{template "tls-body" dict "T" .T "Static" true}}{{end}}
@@ -49,7 +51,7 @@
   <button class="btn btn-ghost" type="reset">Clear</button>
 </form>
 <p class="muted small mb-3"><span id="shown">{{len .Findings}}</span> of {{len .Findings}} findings shown. Basis: a solid outline means published guidance, a dashed outline means inference.</p>
-{{range .Findings}}<details class="acc" id="f-{{.ID}}" data-finding data-system="{{.System}}" data-factor="{{.FactorNames}}" data-tier="{{.Tier}}" data-status="{{.Status}}{{if or (eq .Status "legacy") (eq .Status "at-risk")}} not-approved{{end}}" data-source="{{.Source}}" data-exposure="{{.Exposure}}" data-basis="{{.Basis}}{{if .AnyInference}} inference{{end}}" data-text="{{.Text}}">
+{{range .Findings}}<details class="acc" id="f-{{.ID}}" data-finding data-system="{{.System}}" data-factor="{{.FactorNames}}" data-risk="{{.Risk}}" data-status="{{.Status}}{{if or (eq .Status "legacy") (eq .Status "at-risk")}} not-approved{{end}}" data-source="{{.Source}}" data-exposure="{{.Exposure}}" data-basis="{{.Basis}}{{if .AnyInference}} inference{{end}}" data-text="{{.Text}}">
   <summary>{{template "tier" .}}<span class="acc-title">{{.Title}}</span><span class="muted mono">{{.Algorithm}} · {{.Location}}</span>{{template "status" .}}{{template "basis" .}}</summary>
   <div class="acc-body">{{template "factors" .Factors}}{{template "finding-detail" .}}</div>
 </details>{{else}}<div class="empty"><div class="empty-title">No findings</div>The scan found no public-key cryptography in the inputs it was given.</div>{{end}}

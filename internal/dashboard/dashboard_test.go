@@ -90,8 +90,8 @@ func TestPagesRender(t *testing.T) {
 		if w.Code != 200 {
 			t.Fatalf("status %d", w.Code)
 		}
-		mustContain(t, body, "What to fix first", "Found 9 public-key cryptography uses", "Internet-facing", "Long-lived data", "Mission-critical", "Widely depended on",
-			"Fix first", "Then", "By system type", "TLS", "IPsec", "SSH", "PKI", "Code signing", "Wi-Fi", "Identity", "Libraries",
+		mustContain(t, body, "Found 9 public-key cryptography uses", "Internet-facing", "Long-lived data", "Mission-critical", "Widely depended on",
+			"Cryptography risk", "Critical", "High", "By system type", "TLS", "IPsec", "SSH", "PKI", "Code signing", "Wi-Fi", "Identity", "Libraries",
 			"Prefer hybrid post-quantum key exchange", "inferred: handles customer records", `class="chip inferred"`, "label criticality=high", "load balancer lb-example-1",
 			"<polyline", "11 → 6", "example-org", "Last run failed", "Scanning", "Never run", "National Security Systems")
 		// tier 2 section holds the inference-basis finding
@@ -103,8 +103,8 @@ func TestPagesRender(t *testing.T) {
 
 	t.Run("findings", func(t *testing.T) {
 		_, body := get(t, h, "/findings")
-		mustContain(t, body, "9 findings.", "Tier 1", "Tier 2", "Tier 3", "Tier 4", "Tier 5", "Legacy", "At risk", "Stopgap", "Unknown", "PQ ready",
-			">guidance</span>", ">inference</span>", ">no rule</span>", `name="system"`, `name="factor"`, `name="tier"`, `name="status"`, `name="source"`, `name="exposure"`, `name="basis"`, `name="q"`)
+		mustContain(t, body, "9 findings.", "Critical", "High", "Medium", "PQ ready", "Legacy", "At risk", "Stopgap", "Unknown", "PQ ready",
+			">guidance</span>", ">inference</span>", ">no rule</span>", `name="system"`, `name="factor"`, `name="risk"`, `name="status"`, `name="source"`, `name="exposure"`, `name="basis"`, `name="q"`)
 		for _, f := range fs {
 			mustContain(t, body, "/findings/"+f.Asset.ID)
 		}
@@ -112,7 +112,7 @@ func TestPagesRender(t *testing.T) {
 
 	t.Run("filters", func(t *testing.T) {
 		cases := map[string]int{
-			"system=ssh": 1, "factor=long-lived-data": 1, "tier=1": 4, "tier=2": 2, "status=not-approved": 6, "status=pq-ready": 1,
+			"system=ssh": 1, "factor=long-lived-data": 1, "risk=critical": 4, "risk=high": 2, "status=not-approved": 6, "status=pq-ready": 1,
 			"source=gcp": 1, "exposure=internal": 3, "basis=inference": 3, "basis=guidance": 7, "q=STRONGSWAN": 1,
 			"system=tls&status=at-risk": 1, "q=nothing-matches-this": 0,
 		}
@@ -158,7 +158,7 @@ func TestPagesRender(t *testing.T) {
 
 	t.Run("changes", func(t *testing.T) {
 		_, body := get(t, h, "/changes")
-		mustContain(t, body, "New", "Changed", "Gone", "status: Stopgap → At risk", "tier: 3 → 1", "ssh://old.example.com:22", "no longer observed")
+		mustContain(t, body, "New", "Changed", "Gone", "status: Stopgap → At risk", "risk: Medium → Critical", "ssh://old.example.com:22", "no longer observed")
 		_, body = get(t, h, "/changes?kind=gone")
 		mustNotContain(t, body, "first seen", "status: Stopgap")
 		mustContain(t, body, "DSA-1024")
@@ -414,7 +414,7 @@ func TestWriteHTMLSelfContained(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := buf.String()
-	mustContain(t, out, "<!doctype html>", "What to fix first", "Fix first", "By system type", "Every place public-key cryptography is used", "Products that carry the cryptography",
+	mustContain(t, out, "<!doctype html>", "Cryptography risk", "Critical", "By system type", "Every place public-key cryptography is used", "Products that carry the cryptography",
 		"Move TLS services to TLS 1.3", "legacy-appliance.example.com:443", "data:font/woff2;base64,", "data-client-filters", "<details class=\"acc\"", "How to fix it",
 		"This explanation is an inference", ">inference</span>", ">guidance</span>", "strongSwan", "National Security Systems", "default-src 'none'")
 	if n := strings.Count(out, "data-finding"); n < 9 {
