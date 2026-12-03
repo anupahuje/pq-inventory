@@ -1,0 +1,87 @@
+name: pq-inventory
+description: Inventory public-key cryptography, rank what to fix for the post-quantum migration, and gate on new findings.
+author: mvdmanish4
+branding:
+  icon: shield
+  color: blue
+inputs:
+  domains:
+    description: Comma-separated hosts to probe (host, host:port, ssh://host:port).
+    required: false
+    default: ""
+  repo:
+    description: Repository path to scan for crypto usage.
+    required: false
+    default: "."
+  profile:
+    description: Policy profile (interim-2026-12, cnsa-2.0, nist-ir-8547) or a YAML path.
+    required: false
+    default: interim-2026-12
+  fail-on:
+    description: Fail when a finding at or above this severity is not in the baseline (low, medium, high, critical). Empty disables the gate.
+    required: false
+    default: high
+  baseline:
+    description: Path to a committed inventory.json from a previous run. Its findings do not fail the gate.
+    required: false
+    default: ""
+  args:
+    description: Extra arguments for `pq-inventory scan`.
+    required: false
+    default: ""
+  version:
+    description: pq-inventory version to install (a tag, or latest).
+    required: false
+    default: latest
+  upload-sarif:
+    description: Upload results to GitHub code scanning (needs `security-events: write`).
+    required: false
+    default: "true"
+outputs:
+  report:
+    description: Path to report.md
+    value: ${{ steps.scan.outputs.report }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version: "1.27"
+        cache: false
+    - name: Install pq-inventory
+      shell: bash
+      run: go install "github.com/mvdmanish4/pq-inventory/cmd/pq-inventory@${{ inputs.version }}"
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        PQ_DOMAINS: ${{ inputs.domains }}
+        PQ_REPO: ${{ inputs.repo }}
+        PQ_PROFILE: ${{ inputs.profile }}
+        PQ_FAIL_ON: ${{ inputs.fail-on }}
+        PQ_BASELINE: ${{ inputs.baseline }}
+        PQ_ARGS: ${{ inputs.args }}
+      run: |
+        set +e
+        args=(scan --out pq-report --format md,json,sarif,cbom --profile "$PQ_PROFILE")
+        [ -n "$PQ_DOMAINS" ] && args+=(--domains "$PQ_DOMAINS")
+        [ -n "$PQ_REPO" ] && args+=(--repo "$PQ_REPO")
+        [ -n "$PQ_FAIL_ON" ] && args+=(--fail-on "$PQ_FAIL_ON")
+        [ -n "$PQ_BASELINE" ] && args+=(--baseline "$PQ_BASELINE")
+        # shellcheck disable=SC2206
+        extra=($PQ_ARGS)
+        "$(go env GOPATH)/bin/pq-inventory" "${args[@]}" "${extra[@]}"
+        code=$?
+        echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+        echo "report=pq-report/report.md" >> "$GITHUB_OUTPUT"
+        [ -f pq-report/report.md ] && cat pq-report/report.md >> "$GITHUB_STEP_SUMMARY"
+        exit 0
+    - name: Upload SARIF
+      if: inputs.upload-sarif == 'true' && hashFiles('pq-report/results.sarif') != ''
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: pq-report/results.sarif
+        category: pq-inventory
+    - name: Gate
+      shell: bash
+      run: exit "${{ steps.scan.outputs.exit_code }}"
