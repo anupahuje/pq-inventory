@@ -37,4 +37,4 @@ Every input is optional. A domains-only scan needs no credentials.
 
 ## License
 
-Apache-2.0 (to be added).
+Apache-2.0. See [LICENSE](LICENSE).
