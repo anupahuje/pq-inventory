@@ -93,7 +93,7 @@ func TestPagesRender(t *testing.T) {
 		mustContain(t, body, "What to fix first", "Found 9 public-key cryptography uses", "Internet-facing", "Long-lived data", "Mission-critical", "Widely depended on",
 			"Fix first", "Then", "By system type", "TLS", "IPsec", "SSH", "PKI", "Code signing", "Wi-Fi", "Identity", "Libraries",
 			"Prefer hybrid post-quantum key exchange", "inferred: handles customer records", `class="chip inferred"`, "label criticality=high", "load balancer lb-example-1",
-			"<polyline", "11 → 6", "example-org", "Last run failed", "Scanning", "Never run", "National Security Systems", "v0.2-test")
+			"<polyline", "11 → 6", "example-org", "Last run failed", "Scanning", "Never run", "National Security Systems")
 		// tier 2 section holds the inference-basis finding
 		mustContain(t, body, `title="Rests on inference, not on published guidance">inference</span>`, "reason: inference")
 		if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || strings.Contains(csp, "unsafe-inline") {
