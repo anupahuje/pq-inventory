@@ -1,5 +1,5 @@
 {{define "content"}}
-{{template "header" dict "Label" "TLS 1.3 readiness" "Title" "Move to TLS 1.3" "Sub" "With post-quantum key exchange."}}
+{{template "header" dict "Label" "TLS 1.3 readiness" "Title" "Move to TLS 1.3"}}
 {{if .D.Empty}}<div class="empty"><div class="empty-title">Nothing has run yet</div><a class="link" href="/connections">Add a connection</a> and scan.</div>
 {{else if not .D.T.Total}}<div class="empty"><div class="empty-title">No TLS endpoints found</div>Add domains or a cloud connection so servers and load balancers can be probed.</div>
 {{else}}{{template "tls-body" dict "T" .D.T "Static" false}}{{end}}
