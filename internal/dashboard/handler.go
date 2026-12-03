@@ -337,7 +337,7 @@ func (s *server) products(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p := s.base("Findings by vendor", "products", rep)
+	p := s.base("Findings by Vendor", "products", rep)
 	d := map[string]any{"Empty": rep == nil}
 	if rep != nil {
 		rows, without := buildProducts(viewsOf(rep.Findings))
