@@ -169,7 +169,7 @@ func statusLabel(s policy.Status) string {
 	case policy.StatusPQReady:
 		return "No action: quantum-safe"
 	}
-	return "Check by hand"
+	return "Manual review"
 }
 
 // statusOpts lists the status filter. "Replace now or later" is offered
