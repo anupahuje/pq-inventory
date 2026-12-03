@@ -1,8 +1,8 @@
 # Standard NIST transition timeline (NIST IR 8547, initial public draft).
-# Ignores the 2026-12 advisory on purpose, for comparison.
+# Ignores the 2026-12 NSA advisory on purpose, for comparison.
 # Rules are evaluated in order. The first match wins.
 profile: nist-ir-8547
-version: 1
+version: 2
 title: NIST IR 8547 timeline
 description: >
   Quantum-vulnerable algorithms at 112-bit security are deprecated after 2030;
@@ -16,6 +16,20 @@ rules:
     basis: guidance
     source: "NIST SP 800-131A Rev. 2 https://csrc.nist.gov/pubs/sp/800/131/a/r2/final"
 
+  - id: old-tls
+    match:
+      algorithm: [TLS-1.0, TLS-1.1, SSL-3.0]
+    status: legacy
+    basis: guidance
+    source: "NIST SP 800-52 Rev. 2 requires TLS 1.2 or later https://csrc.nist.gov/pubs/sp/800/52/r2/final"
+
+  - id: tls-1.2
+    match:
+      algorithm: [TLS-1.2]
+    status: stopgap
+    basis: guidance
+    source: "NIST SP 800-52 Rev. 2 requires TLS 1.3 support by 2024 https://csrc.nist.gov/pubs/sp/800/52/r2/final"
+
   - id: dsa-signing
     match:
       family: [DSA]
@@ -28,7 +42,7 @@ rules:
       algorithm: [X25519Kyber768Draft00]
     status: legacy
     basis: guidance
-    source: "Superseded by X25519MLKEM768 https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/"
+    source: "Superseded by the hybrids in RFC 10024 https://datatracker.ietf.org/doc/rfc10024/"
 
   - id: pq-standard
     match:
@@ -47,9 +61,10 @@ rules:
     source: "OpenSSH 9.0 release notes https://www.openssh.com/txt/release-9.0"
     note: Post-quantum hybrid, but not a NIST-standard algorithm.
 
-  - id: secp256k1
+  - id: non-nist-curves
     match:
       algorithm: [ECDSA-secp256k1]
+      family: [pairing]
     status: at-risk
     basis: guidance
     source: "Not an approved curve in NIST SP 800-186 https://csrc.nist.gov/pubs/sp/800/186/final"

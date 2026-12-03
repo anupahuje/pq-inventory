@@ -32,6 +32,16 @@ const (
 	UsageKeyWrap      Usage = "key-wrap"
 	UsageHostKey      Usage = "host-key"
 	UsageTokenSigning Usage = "token-signing"
+	UsageCodeSigning  Usage = "code-signing"
+	// UsageProtocol is a protocol version finding, e.g. TLS below 1.3.
+	UsageProtocol Usage = "protocol"
+)
+
+// Tags raise priority (NSA PP-26-4956 p.1). They come from pq-inventory.yaml.
+const (
+	TagCritical         = "critical"
+	TagLongLivedData    = "long-lived-data"
+	TagWidelyDependedOn = "widely-depended-on"
 )
 
 // Exposure says who can reach the asset.
@@ -73,6 +83,11 @@ type CryptoAsset struct {
 	// Fingerprint is "SHA256:<hex>" of the public key (SPKI DER or SSH wire
 	// format). Never a private key.
 	Fingerprint string `json:"fingerprint,omitempty"`
+	// Product is software and version when observed (SSH banner, library).
+	Product string `json:"product,omitempty"`
+	// Owner and Tags come from pq-inventory.yaml, CODEOWNERS or cloud labels.
+	Owner string   `json:"owner,omitempty"`
+	Tags  []string `json:"tags,omitempty"`
 	// Path and Line are set for assets found in files (repo collector), so
 	// that SARIF can point at the exact line.
 	Path string `json:"path,omitempty"`
@@ -129,6 +144,10 @@ func Family(alg string) string {
 		return "SLH-DSA"
 	case alg == "LMS" || alg == "XMSS":
 		return "stateful-hash"
+	case alg == "BLS12-381" || alg == "BN254":
+		return "pairing"
+	case strings.HasPrefix(alg, "TLS-") || strings.HasPrefix(alg, "SSL-"):
+		return "protocol"
 	}
 	return "unknown"
 }

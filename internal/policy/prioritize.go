@@ -74,6 +74,8 @@ var usageWeight = map[asset.Usage]float64{
 	asset.UsageCertificate:  0.85,
 	asset.UsageSignature:    0.85,
 	asset.UsageHostKey:      0.75,
+	asset.UsageCodeSigning:  0.9,
+	asset.UsageProtocol:     0.7,
 }
 
 var confidenceWeight = map[asset.Confidence]float64{
@@ -89,7 +91,20 @@ func weight(m map[asset.Usage]float64, k asset.Usage) float64 {
 	return 0.8
 }
 
-// Score is status x exposure x usage x confidence, scaled to 0..100.
+// tagBoost raises priority for systems the advisory says to flag first:
+// mission critical, long-lived data, widely depended on (PP-26-4956 p.1).
+func tagBoost(tags []string) float64 {
+	b := 1.0
+	for _, t := range tags {
+		switch t {
+		case asset.TagCritical, asset.TagLongLivedData, asset.TagWidelyDependedOn:
+			b += 0.1
+		}
+	}
+	return b
+}
+
+// Score is status x exposure x usage x confidence x tags, scaled to 0..100.
 func Score(c Classification, a asset.CryptoAsset) int {
 	e, ok := exposureWeight[a.Exposure]
 	if !ok {
@@ -99,7 +114,7 @@ func Score(c Classification, a asset.CryptoAsset) int {
 	if !ok {
 		conf = 0.85
 	}
-	return int(math.Round(100 * statusWeight[c.Status] * e * weight(usageWeight, a.Usage) * conf))
+	return int(math.Min(100, math.Round(100*statusWeight[c.Status]*e*weight(usageWeight, a.Usage)*conf*tagBoost(a.Tags))))
 }
 
 // SeverityFor buckets a score.

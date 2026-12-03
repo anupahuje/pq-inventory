@@ -94,6 +94,10 @@ func Normalize(raw string, bits int) string {
 		return "ML-DSA-65"
 	case "mldsa87", "dilithium5":
 		return "ML-DSA-87"
+	case "bls12381", "bls12381g1", "bls12381g2", "bls":
+		return "BLS12-381"
+	case "bn254", "bn256", "altbn128", "bn128":
+		return "BN254"
 	case "lms", "hsslms":
 		return "LMS"
 	case "xmss", "xmssmt":

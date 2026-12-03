@@ -2,11 +2,11 @@
 
 Open-source, self-hosted inventory of the public-key cryptography you depend on, ranked by what to fix first and how.
 
-**Status:** pre-alpha. Design docs only; no scanner code yet.
+**Status:** pre-alpha, under active development toward v0.1.
 
 ## Why
 
-On December 2, 2026 the NSA advised an immediate move to post-quantum cryptography, citing findings disclosed by frontier AI companies. The first step in every piece of guidance is the same: find out where you use RSA and elliptic-curve cryptography. Most teams cannot answer that today.
+In December 2026 the NSA advised immediate actions toward post-quantum cryptography ([PP-26-4956](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF)). Its first action is the same as in every piece of guidance: inventory where you use RSA and elliptic-curve cryptography. Most teams cannot answer that today.
 
 `pq-inventory` answers it. You run it yourself, with your own read-only credentials. Nothing leaves your machine.
 

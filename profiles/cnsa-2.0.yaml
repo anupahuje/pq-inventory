@@ -1,12 +1,15 @@
 # CNSA 2.0 profile for National Security Systems and their suppliers.
+# Algorithm tables from NSA PP-26-4956 Appendix (p.6-7), which reproduce
+# CNSS Policy 15.
 # Rules are evaluated in order. The first match wins.
 profile: cnsa-2.0
-version: 1
+version: 2
 title: CNSA 2.0
 description: >
-  Only CNSA 2.0 algorithms (ML-KEM-1024, ML-DSA-87, LMS, XMSS) pass. CNSA 1.0
-  algorithms (RSA-3072+, P-384) are marked as interim stopgaps. Everything else
-  public-key is at risk because CNSA never approved it.
+  Only CNSA 2.0 algorithms pass: ML-KEM-1024, ML-DSA-87, and LMS/XMSS for
+  firmware and software signing. CNSA 1.0 algorithms (RSA-3072+, DH-3072+,
+  P-384) are interim stopgaps. Everything else public-key is at risk because
+  CNSA never approved it.
 rules:
   - id: weak-classical
     match:
@@ -16,13 +19,37 @@ rules:
     basis: guidance
     source: "NIST SP 800-131A Rev. 2 https://csrc.nist.gov/pubs/sp/800/131/a/r2/final"
 
+  - id: old-tls
+    match:
+      algorithm: [TLS-1.0, TLS-1.1, SSL-3.0, TLS-1.2]
+    status: at-risk
+    basis: guidance
+    source: "NSA PP-26-4956 p.2: move to TLS 1.3; CNSA 2.0 TLS profile is TLS 1.3 only (draft-becker-cnsa2-tls-profile) https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
+    note: TLS 1.2 with CNSA 1.0 suites is the advisory's fallback where TLS 1.3 is not possible.
+
   - id: cnsa2-approved
     match:
-      algorithm: [ML-KEM-1024, ML-DSA-87, LMS, XMSS, SecP384r1MLKEM1024]
+      algorithm: [ML-KEM-1024, ML-DSA-87, SecP384r1MLKEM1024]
     status: pq-ready
     basis: guidance
-    source: "NSA CNSA 2.0 algorithms (ML-KEM-1024, ML-DSA-87, LMS, XMSS) https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/1/CSI_CNSA_2.0_FAQ_.PDF"
+    source: "NSA PP-26-4956 p.6, Table I (ML-KEM-1024, ML-DSA-87) and p.2 (hybrids per RFC 10024) https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
     note: For SecP384r1MLKEM1024, CNSA 2.0 compliance comes from the ML-KEM-1024 component.
+
+  - id: stateful-hash-code-signing
+    match:
+      algorithm: [LMS, XMSS]
+      usage: [code-signing]
+    status: pq-ready
+    basis: guidance
+    source: "NSA PP-26-4956 p.6, Table I: LMS and XMSS allowed for signing firmware and software https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
+
+  - id: stateful-hash-other
+    match:
+      algorithm: [LMS, XMSS]
+    status: stopgap
+    basis: guidance
+    source: "NSA PP-26-4956 p.6, Table I: LMS and XMSS are allowed only for firmware and software signing https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
+    note: Use ML-DSA-87 for general-purpose signatures.
 
   - id: pq-below-cnsa2
     match:
@@ -30,7 +57,7 @@ rules:
                   SecP256r1MLKEM768, mlkem768x25519, SLH-DSA, sntrup761x25519]
     status: stopgap
     basis: guidance
-    source: "NSA CNSA 2.0: only ML-KEM-1024 and ML-DSA-87 parameter sets are approved https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/1/CSI_CNSA_2.0_FAQ_.PDF"
+    source: "NSA PP-26-4956 p.6, Table I: only ML-KEM-1024 and ML-DSA-87 are approved https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
     note: Post-quantum, but not a CNSA 2.0 parameter set. Move to ML-KEM-1024 / ML-DSA-87.
 
   - id: cnsa1-interim
@@ -40,15 +67,23 @@ rules:
       min_bits: 3072
     status: stopgap
     basis: guidance
-    source: "NSA CNSA 1.0 (RSA-3072+, DH-3072+, P-384) is the interim suite until CNSA 2.0 deadlines https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/1/CSI_CNSA_2.0_FAQ_.PDF"
+    source: "NSA PP-26-4956 p.7, Table II (CNSA 1.0: P-384, RSA and DH with 3072-bit minimum) and p.4 (CNSA 1.0 as interim) https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
+
+  - id: p521-ambiguous
+    match:
+      algorithm: [ECDSA-P521, ECDH-P521]
+    status: stopgap
+    basis: guidance
+    source: "NSA PP-26-4956 p.1 (not in the non-approved list) and p.7 (CNSA 1.0 lists only P-384) https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
+    note: The advisory is ambiguous about P-521. Prefer P-384 for CNSA 1.0.
 
   - id: not-cnsa
     match:
-      family: [RSA, ECDSA, ECDH, EdDSA, DSA, DH]
+      family: [RSA, ECDSA, ECDH, EdDSA, DSA, DH, pairing]
       algorithm: [X25519Kyber768Draft00]
     status: at-risk
     basis: guidance
-    source: "Not in CNSA 1.0 or CNSA 2.0 https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/1/CSI_CNSA_2.0_FAQ_.PDF"
+    source: "Not in CNSA 1.0 or CNSA 2.0: NSA PP-26-4956 p.1 and p.6-7 https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
     note: >
       Not approved for National Security Systems. For 256-bit curves this rule rests on
-      CNSA itself; it does not depend on the 2026-12 inference that they are weakened.
+      CNSA itself; it does not depend on the inference that they are weakened.

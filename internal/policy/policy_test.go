@@ -58,9 +58,13 @@ func TestClassifyProfiles(t *testing.T) {
 	}
 	table := map[string][]tc{
 		"interim-2026-12": {
-			{"X25519", 0, StatusAtRisk, BasisInference},
-			{"ECDSA-P256", 0, StatusAtRisk, BasisInference},
-			{"Ed25519", 0, StatusAtRisk, BasisInference},
+			{"X25519", 0, StatusAtRisk, BasisGuidance},
+			{"ECDSA-P256", 0, StatusAtRisk, BasisGuidance},
+			{"Ed25519", 0, StatusAtRisk, BasisGuidance},
+			{"BLS12-381", 0, StatusAtRisk, BasisGuidance},
+			{"ECDSA-P521", 0, StatusStopgap, BasisGuidance},
+			{"TLS-1.2", 0, StatusStopgap, BasisGuidance},
+			{"TLS-1.0", 0, StatusLegacy, BasisGuidance},
 			{"RSA-2048", 0, StatusAtRisk, BasisGuidance},
 			{"RSA", 0, StatusAtRisk, BasisGuidance},
 			{"RSA-1024", 0, StatusLegacy, BasisGuidance},
@@ -74,6 +78,7 @@ func TestClassifyProfiles(t *testing.T) {
 		},
 		"cnsa-2.0": {
 			{"ML-KEM-1024", 0, StatusPQReady, BasisGuidance},
+			{"LMS", 0, StatusStopgap, BasisGuidance},
 			{"X25519MLKEM768", 0, StatusStopgap, BasisGuidance},
 			{"RSA-3072", 0, StatusStopgap, BasisGuidance},
 			{"ECDSA-P384", 0, StatusStopgap, BasisGuidance},
@@ -117,5 +122,33 @@ func TestEvaluateRanksAndDedupes(t *testing.T) {
 	}
 	if f[2].Severity != SeverityNone || f[0].Severity != SeverityCritical || f[0].Rank != 1 {
 		t.Fatalf("bad severity/rank: %+v", f[0])
+	}
+}
+
+// The 256-bit curve rule must keep the inference visible: its status rests on
+// the advisory, its explanation on an expert's reading.
+func TestECC256RationaleIsInference(t *testing.T) {
+	p := mustLoad(t, "interim-2026-12")
+	for _, alg := range []string{"ECDSA-P256", "ECDH-P256", "X25519", "Ed25519"} {
+		c := p.Classify(a(alg, 0))
+		if c.RationaleBasis != BasisInference || c.RationaleSource == "" || c.Rationale == "" {
+			t.Errorf("%s: rationale must be marked inference with a source, got %+v", alg, c)
+		}
+	}
+}
+
+func TestLMSCodeSigningPassesCNSA(t *testing.T) {
+	p := mustLoad(t, "cnsa-2.0")
+	x := a("LMS", 0)
+	x.Usage = asset.UsageCodeSigning
+	if c := p.Classify(x); c.Status != StatusPQReady {
+		t.Fatalf("LMS code signing: %s", c.Status)
+	}
+}
+
+func TestValidateRejectsRationaleWithoutBasis(t *testing.T) {
+	_, err := Parse([]byte("profile: x\nversion: 1\nrules:\n  - id: a\n    match: {algorithm: [X25519]}\n    status: at-risk\n    basis: guidance\n    source: s\n    rationale: because\n"))
+	if err == nil {
+		t.Fatal("want error for rationale without rationale_basis")
 	}
 }

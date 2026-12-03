@@ -2,28 +2,38 @@
 
 This is the single reference for what `pq-inventory` is, what v0.1 must do, and whether it does it yet. Update the status columns as work lands.
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 ## 1. Problem
 
 Organizations have been told to move off RSA and elliptic-curve cryptography quickly. They cannot, because they do not know where they use it. Existing open-source tools each cover one layer (mostly network probes), score against the older 2030/2035 timeline, and report problems without fixes.
 
+The NSA advisory of December 2026 makes inventory the first action: "Inventory where cryptography is currently used" (PP-26-4956, p.1). `pq-inventory` is built to produce that inventory, ranked, with the fix for each item.
+
 ### What is known and what is inferred
+
+Page numbers refer to NSA Cybersecurity Advisory PP-26-4956, "Immediate Actions to Push Toward Post-Quantum", Ver 1.0, December 2026.
 
 | Claim | Status | Source |
 |---|---|---|
-| NSA advises National Security Systems to accelerate the PQC transition now | Confirmed | NSA press release and advisory PP-26-4956, 2026-12-02 |
-| Frontier AI companies disclosed findings affecting some cryptography in use | Confirmed, details not public | NSA press release |
+| NSA advises accelerating the PQC transition now, starting with an inventory | Confirmed | PP-26-4956 p.1; NSA press release 2026-12-02 |
+| The advisory is written for National Security Systems, the Department of War and the Defense Industrial Base | Confirmed | PP-26-4956 p.7 (Purpose). Applying it to commercial organizations is this tool's choice, and reports say so |
+| Elliptic curves other than P-384/P-521 for ECDH or ECDSA, EdDSA, DSA, deprecated DH groups and pairing-based cryptography are not approved in CNSA 2.0 or CNSA 1.0 | Confirmed (guidance) | PP-26-4956 p.1 |
+| TLS servers should remove "all weaker elliptic-curve and deprecated DH options" | Confirmed (guidance) | PP-26-4956 p.2 |
+| The reason is that 256-bit elliptic curves (P-256, X25519, Ed25519) are weakened by a classical attack | **Inference**, not confirmed. The advisory gives no reason | Filippo Valsorda's reading of the non-approved list |
+| Frontier AI companies disclosed findings affecting some cryptography in use | Confirmed, details not public. Not mentioned in the advisory itself | NSA press release |
 | The government assesses no "immediate and widespread threat" | Confirmed | Joint ONCD/NSA/CISA statement |
-| 256-bit elliptic curves (P-256, X25519, Ed25519) are weakened by a classical attack | **Inference**, not confirmed | Filippo Valsorda's reading of the advisory's non-approved list |
 | RSA-2048 has been broken | False as of 2026-12-02 | Multiple fact-checks |
-| ML-KEM and ML-DSA remain the migration target | Confirmed | NSA advisory, CNSA 2.0 |
+| Roots should use RSA-3072 or P-384; RSA-2048 may be needed for legacy support | Confirmed (guidance) | PP-26-4956 p.2, footnote 3 |
+| P-521 status | **Ambiguous.** Not in the p.1 non-approved list, but not in the CNSA 1.0 table either (only P-384) | PP-26-4956 p.1, p.7. Treated as a stopgap and flagged |
+| ML-KEM-1024 and ML-DSA-87 are the CNSA 2.0 targets; LMS/XMSS only for firmware and software signing | Confirmed | PP-26-4956 p.6 (Table I) |
+| Hybrid key exchange should follow RFC 10024 | Confirmed (guidance) | PP-26-4956 p.2 |
 
-The tool must keep this distinction visible. Each policy rule cites its source and says whether it rests on published guidance or on inference.
+The tool must keep this distinction visible. Each policy rule cites its source and says whether its status rests on published guidance or on inference. Where the status is guidance but the explanation is inference (the 256-bit curves), the rule carries both, and reports show both.
 
 ## 2. Goal
 
-Give a team a ranked list of every place it depends on public-key cryptography, with the fix for each, in minutes, using a tool it runs itself.
+Give a team a ranked list of every place it depends on public-key cryptography, with the fix for each, in minutes, using a tool it runs itself. The report should read as the advisory's action list, filled in for that team.
 
 ## 3. Users
 
@@ -35,39 +45,51 @@ Give a team a ranked list of every place it depends on public-key cryptography, 
 
 ## 4. In scope for v0.1
 
+### User journey
+
+1. **Install:** prebuilt binary from GitHub Releases (macOS, Linux, Windows) or `go install`.
+2. **First scan, no credentials:** `pq-inventory scan --domains a.example,b.example` prints a terminal summary and writes `report.md` and `inventory.json` to `./pq-report/`.
+3. **Read the report:** verdict first, then ranked findings, each with status, a guidance/inference badge, the cited source, and the fix.
+4. **Check access:** `pq-inventory doctor` reuses existing `gh` and `gcloud` logins and lists the read-only permissions each collector needs, without scanning.
+5. **Add inputs:** `--repo`, `--github`, `--gcp`. Missing credentials skip a collector with a note, never fail the run.
+6. **Save for the team:** `pq-inventory init` writes `pq-inventory.yaml` (inputs, profile, exclusions, owners, criticality tags).
+7. **Gate CI:** a GitHub Action uploads SARIF and fails on findings at or above `--fail-on` that are not in a committed baseline.
+
 ### Inputs (all optional)
 
 - Domains
 - Local repository path
 - GitHub organization (read-only token)
 - GCP project (read-only credentials)
+- `pq-inventory.yaml`: owners and tags (`critical`, `long-lived-data`, `widely-depended-on`) per asset pattern, which raise priority (PP-26-4956 p.1)
 
 ### Collectors
 
 | Collector | Finds | Access needed |
 |---|---|---|
-| `external` | Negotiated TLS key exchange, whether hybrid PQ is supported, certificate chain algorithms, SSH host key and KEX algorithms, JWKS signing algorithms | None |
-| `repo` | Crypto API calls, JWT `alg` settings, hardcoded public/private key material by type, runtime and TLS-library versions | Local files |
-| `github` | Deploy keys, signing keys, workflow signing steps | Read-only token |
+| `external` | Every key-exchange group a TLS server accepts, the one a current client negotiates, whether hybrid PQ is supported but not chosen, TLS version (below 1.3 is a finding), certificate chain and root key algorithms, renewal dates, SSH host keys, KEX algorithms and server version, JWKS signing algorithms | None |
+| `repo` | Crypto API calls, JWT `alg` settings, hardcoded public/private key material by type (never the bytes), runtime and TLS-library versions | Local files |
+| `github` | Deploy keys, signing keys, workflow signing steps (code signing) | Read-only token |
 | `gcp` | KMS key algorithms, load balancer SSL policies, service account keys, managed certificates | Read-only credentials |
 
 ### Policy profiles
 
 | Profile | Meaning |
 |---|---|
-| `interim-2026-12` | 256-bit ECC is highest risk. RSA-3072+ and P-384 are acceptable stopgaps. Hybrid PQ key exchange expected. |
-| `cnsa-2.0` | Only CNSA 2.0 algorithms pass. CNSA 1.0 algorithms are marked interim. |
+| `interim-2026-12` | Follows PP-26-4956: curves other than P-384/P-521, EdDSA, DSA, deprecated DH and pairing-based crypto are at risk (guidance; the "classical break" explanation is inference). RSA-3072+ and P-384 are stopgaps. RSA-2048 is legacy-support only. Hybrid PQ key exchange expected. |
+| `cnsa-2.0` | Only CNSA 2.0 algorithms pass (ML-KEM-1024, ML-DSA-87; LMS/XMSS for code signing only). CNSA 1.0 algorithms are interim stopgaps. |
 | `nist-ir-8547` | Standard deprecation timeline (deprecated after 2030, disallowed after 2035). |
 
 Profiles are data files, versioned, with a source citation per rule.
 
 ### Outputs
 
-- Markdown report (ranked findings with fixes)
-- JSON (full inventory)
+- Terminal summary
+- Markdown report: verdict, findings grouped by the advisory's actions (TLS configuration, certificates and PKI, software upgrades, cannot fix yet), each with a fix, and a mitigation-plan table (product, algorithm, criticality, path) for what cannot be fixed yet (PP-26-4956 p.4)
+- JSON (full inventory, including product, owner and tags)
 - CycloneDX CBOM
 - SARIF (for GitHub code scanning)
-- Exit code for CI gating
+- Exit code for CI gating, with a baseline file so only new findings fail
 
 ## 5. Out of scope for v0.1
 
@@ -75,8 +97,11 @@ Profiles are data files, versioned, with a source citation per rule.
 - Automatic remediation or pull requests
 - AWS, Azure, Vercel collectors (v0.2)
 - Container image and binary scanning (v0.2)
-- Internal network traffic sensors, endpoints, OT, firmware
-- Vendor and SaaS attestations
+- IPsec/IKE and Wi-Fi probing (v0.2; named in PP-26-4956 p.1)
+- Live traffic detection of weak cryptography (PP-26-4956 p.4), internal network sensors, endpoints, OT, firmware
+- TLS 1.3 finite-field DH group probing (not supported by the Go TLS stack)
+- Vendor and SaaS attestations (the report links the joint "questions to ask your vendors" guidance instead)
+- Homebrew tap and Docker image (v0.2)
 - Any claim about whether a specific algorithm is broken beyond what cited sources say
 
 ## 6. Acceptance checklist
@@ -85,40 +110,51 @@ Profiles are data files, versioned, with a source citation per rule.
 |---|---|---|
 | 1 | Domains-only scan runs with no credentials and finishes in under 60 seconds for 10 domains | Not started |
 | 2 | `external` detects whether a server supports X25519MLKEM768, including when it supports it but negotiates classical | Not started |
-| 3 | `external` reports certificate chain key and signature algorithms | Not started |
+| 3 | `external` reports certificate chain key and signature algorithms, including the root | Not started |
 | 4 | `external` reports SSH host key types and KEX algorithms | Not started |
 | 5 | `external` reports JWKS key types and algorithms from OIDC discovery | Not started |
 | 6 | `repo` finds crypto usage in Python, JavaScript/TypeScript, and Go | Not started |
 | 7 | `github` lists deploy keys by algorithm | Not started |
 | 8 | `gcp` lists KMS key algorithms, SSL policies, and user-managed service account keys | Not started |
-| 9 | Three policy profiles ship, each rule with a citation | Not started |
+| 9 | Three policy profiles ship, each rule with a citation | Done: profiles load and validate in tests; rules without a source or basis are rejected |
 | 10 | Every finding has a status, a priority, and a fix | Not started |
 | 11 | Markdown, JSON, CBOM, and SARIF outputs validate against their schemas | Not started |
 | 12 | CI gate fails on new findings above a chosen severity | Not started |
 | 13 | No private key bytes or secrets appear in any output (tested) | Not started |
-| 14 | Unit tests for the policy engine and each collector's parser | Not started |
+| 14 | Unit tests for the policy engine and each collector's parser | In progress: policy engine and normalization tested |
 | 15 | Run against a real test project (domains, repos, GCP) and review results for false positives | Not started |
 | 16 | README quick start works on a clean machine | Not started |
+| 17 | `external` lists every accepted TLS key-exchange group and flags TLS below 1.3 | Not started |
+| 18 | `doctor` reports missing permissions for GitHub and GCP without scanning | Not started |
+| 19 | `init` writes a config file that `scan` reads | Not started |
+| 20 | Markdown report has the advisory-action grouping and the mitigation-plan table | Not started |
 
-## 7. Open decisions
+## 7. Decisions
 
-| Decision | Proposal | Status |
+| Decision | Choice | Status |
 |---|---|---|
-| Language | Go: single static binary, and the standard library supports X25519MLKEM768 from Go 1.24 | Needs confirmation |
-| Name | `pq-inventory` (`pqinv` is already used by another project) | Needs confirmation |
-| License | Apache-2.0 | Needs confirmation |
-| GitHub location | `mvdmanish4/pq-inventory`, public | Repo not created yet |
+| Language | Go: single static binary; the standard library negotiates and detects X25519MLKEM768, SecP384r1MLKEM1024 and parses ML-DSA certificates | Confirmed 2026-12-03 |
+| Name | `pq-inventory` (`pqinv` is already used by another project) | Confirmed 2026-12-03 |
+| License | Apache-2.0 | Confirmed 2026-12-03 |
+| GitHub location | `mvdmanish4/pq-inventory`, public | Created 2026-12-03 |
+| Install for v0.1 | GitHub Releases binaries and `go install` | Confirmed 2026-12-03 |
 
 ## 8. Risks
 
-- **The 256-bit ECC claim may change.** Mitigation: profiles are versioned data, with sources.
+- **The 256-bit ECC claim may change.** Mitigation: profiles are versioned data, with sources, and status basis is kept apart from the explanation's basis.
+- **The advisory targets National Security Systems.** Mitigation: reports state that applying it elsewhere is a choice; the `nist-ir-8547` profile gives the conventional view.
 - **False positives in code scanning** (test fixtures, vendored code). Mitigation: path exclusions, confidence field.
 - **Crowded network-probe space.** Mitigation: differentiate on cloud and CI coverage, current policy, and fixes.
 - **Scanning targets you do not own.** Mitigation: README states the tool is for your own assets; probes are single handshakes, not floods.
 
 ## 9. Sources
 
+- NSA Cybersecurity Advisory PP-26-4956, "Immediate Actions to Push Toward Post-Quantum", Ver 1.0, December 2026: https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
 - NSA press release, 2026-12-02: https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/
+- NSA, CNSA 2.0 and Quantum Computing FAQ v2.2, October 2026: https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0__FAQ_v2.2.PDF
+- IETF RFC 10024, PQ/T Hybrid Key Agreement Mechanisms for TLS 1.3: https://datatracker.ietf.org/doc/rfc10024/
+- CISA/NSA/NIST, Strategy for Migrating to Automated PQC Discovery and Inventory Tools: https://www.cisa.gov/resources-tools/resources/quantum-readiness-migration-post-quantum-cryptography
+- ASD's ACSC/CISA/NSA, Post-quantum questions to ask your vendors: https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors
 - Joint industry statement: https://www.anthropic.com/news/joint-statement-post-quantum-cryptography
 - Filippo Valsorda, "What to Make of the NSA Advisory": https://words.filippo.io/nsa-advisory/
 - CSA, "Eroding Lattice Confidence: The Case for Crypto-Agility": https://labs.cloudsecurityalliance.org/research/csa-research-note-lattice-confidence-crypto-agility-20261202/

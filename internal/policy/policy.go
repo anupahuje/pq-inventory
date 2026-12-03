@@ -56,6 +56,12 @@ type Rule struct {
 	Basis  Basis  `yaml:"basis" json:"basis"`
 	Source string `yaml:"source" json:"source"`
 	Note   string `yaml:"note,omitempty" json:"note,omitempty"`
+	// Rationale is the commonly given reason for the status. It can rest on a
+	// different basis than the status itself: e.g. the advisory (guidance)
+	// says to replace P-256, but "weakened by a classical attack" is inference.
+	Rationale       string `yaml:"rationale,omitempty" json:"rationale,omitempty"`
+	RationaleBasis  Basis  `yaml:"rationale_basis,omitempty" json:"rationale_basis,omitempty"`
+	RationaleSource string `yaml:"rationale_source,omitempty" json:"rationale_source,omitempty"`
 }
 
 // Profile is a versioned set of rules. The first matching rule wins.
@@ -133,6 +139,14 @@ func (p *Profile) Validate() error {
 		default:
 			return fmt.Errorf("%s: invalid status %q", where, r.Status)
 		}
+		if r.Rationale != "" {
+			if r.RationaleBasis != BasisGuidance && r.RationaleBasis != BasisInference {
+				return fmt.Errorf("%s: rationale needs rationale_basis guidance or inference", where)
+			}
+			if strings.TrimSpace(r.RationaleSource) == "" {
+				return fmt.Errorf("%s: rationale must cite rationale_source", where)
+			}
+		}
 		if len(r.Match.Algorithm) == 0 && len(r.Match.Family) == 0 {
 			return fmt.Errorf("%s: match needs algorithm or family", where)
 		}
@@ -187,6 +201,10 @@ type Classification struct {
 	RuleID string `json:"rule_id,omitempty"`
 	Source string `json:"source,omitempty"`
 	Note   string `json:"note,omitempty"`
+
+	Rationale       string `json:"rationale,omitempty"`
+	RationaleBasis  Basis  `json:"rationale_basis,omitempty"`
+	RationaleSource string `json:"rationale_source,omitempty"`
 }
 
 // Classify applies the first matching rule. Assets no rule matches are
@@ -194,7 +212,8 @@ type Classification struct {
 func (p *Profile) Classify(a asset.CryptoAsset) Classification {
 	for _, r := range p.Rules {
 		if r.Match.matches(a) {
-			return Classification{Status: r.Status, Basis: r.Basis, RuleID: r.ID, Source: r.Source, Note: r.Note}
+			return Classification{Status: r.Status, Basis: r.Basis, RuleID: r.ID, Source: r.Source, Note: r.Note,
+				Rationale: r.Rationale, RationaleBasis: r.RationaleBasis, RationaleSource: r.RationaleSource}
 		}
 	}
 	return Classification{Status: StatusUnknown, Note: "No rule in this profile matches the algorithm. Review it by hand."}
