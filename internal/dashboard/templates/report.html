@@ -28,7 +28,7 @@
 
 {{template "section" dict "N" "01" "T" "Fix first" "More" (and .O.FixMore (printf "%d more below" .O.FixMore)) "MoreURL" "#findings"}}
 {{if .O.Fix}}<div class="rows">{{range .O.Fix}}{{template "frow" dict "F" . "Href" (printf "#f-%s" .ID)}}{{end}}</div>
-<p class="muted small mt-2">Tier 1: not approved under the {{.O.Profile.Name}} profile and at least one of the advisory's priority factors applies. Each chip names the factor and where it came from; dashed chips are inferred.</p>
+<p class="muted small mt-2">Tier 1: not approved under the {{.O.Profile.Name}} profile and at least one priority factor applies (internet-facing, long-lived data, mission-critical, widely depended on). Each chip names the factor and where it came from; dashed chips are inferred.</p>
 {{else}}<div class="empty"><div class="empty-title">Nothing in tier 1</div>No finding is both not approved and flagged by a priority factor.</div>{{end}}
 
 {{template "section" dict "N" "02" "T" "Then" "More" (and .O.ThenMore (printf "%d more below" .O.ThenMore)) "MoreURL" "#findings"}}
@@ -37,12 +37,12 @@
 
 {{template "section" dict "N" "03" "T" "By system type"}}
 {{template "systems" dict "Systems" .O.Systems "Static" true}}
-<p class="muted small mt-2">System types follow the list in NSA PP-26-4956 p.1. "None found" means no scanned source reported one, not that none exist.</p>
+<p class="muted small mt-2">"None found" means no scanned source reported one, not that none exist.</p>
 
-{{if .T.Total}}<div class="page-head mt-8" id="tls"><div class="label">TLS 1.3 readiness</div><h1 class="page-title">Move TLS services to TLS 1.3</h1><p class="page-sub">Advisory action 2 (NSA PP-26-4956 p.2): TLS 1.3 with post-quantum or hybrid key exchange, weaker elliptic curves and deprecated DH groups removed, and TLS 1.2 per CNSA 1.0 only where TLS 1.3 is not possible.</p></div>
+{{if .T.Total}}<div class="page-head mt-8" id="tls"><div class="label">TLS 1.3 readiness</div><h1 class="page-title">Move TLS services to TLS 1.3</h1><p class="page-sub">The target for every TLS service: TLS 1.3 with hybrid post-quantum key exchange, weaker elliptic curves and deprecated DH groups removed, and TLS 1.2 with CNSA 1.0 suites only where TLS 1.3 is not possible.</p></div>
 {{template "tls-body" dict "T" .T "Static" true}}{{end}}
 
-<div class="page-head mt-8" id="findings"><div class="label">Findings</div><h1 class="page-title">Every place public-key cryptography is used</h1><p class="page-sub">Ranked the way NSA PP-26-4956 p.1 says to prioritize. Open a finding for evidence, classification and the fix.</p></div>
+<div class="page-head mt-8" id="findings"><div class="label">Findings</div><h1 class="page-title">Every place public-key cryptography is used</h1><p class="page-sub">Ranked by what to fix first: algorithms your profile does not approve, then internet-facing, long-lived data, mission-critical and widely depended-on systems. Open a finding for evidence, classification and the fix.</p></div>
 <form class="filters js-only" data-client-filters>
   {{range .Selects}}<label class="field"><span class="label">{{.Label}}</span><select class="select" name="{{.Name}}">{{range .Options}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>{{end}}
   <label class="field"><span class="label">Search</span><input class="input" type="search" name="q" placeholder="location, algorithm, product"></label>

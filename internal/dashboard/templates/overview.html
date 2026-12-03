@@ -8,7 +8,7 @@
 
 {{template "section" dict "N" "01" "T" "Fix first" "More" (and .FixMore (printf "%d more" .FixMore)) "MoreURL" "/findings?tier=1"}}
 {{if .Fix}}<div class="rows">{{range .Fix}}{{template "frow" dict "F" . "Href" .URL}}{{end}}</div>
-<p class="muted small mt-2">Tier 1: not approved under the {{.Profile.Name}} profile and at least one of the advisory's priority factors applies. Each chip names the factor and where it came from; dashed chips are inferred.</p>
+<p class="muted small mt-2">Tier 1: not approved under the {{.Profile.Name}} profile and at least one priority factor applies (internet-facing, long-lived data, mission-critical, widely depended on). Each chip names the factor and where it came from; dashed chips are inferred.</p>
 {{else}}<div class="empty"><div class="empty-title">Nothing in tier 1</div>No finding is both not approved and flagged by a priority factor.</div>{{end}}
 
 {{template "section" dict "N" "02" "T" "Then" "More" (and .ThenMore (printf "%d more" .ThenMore)) "MoreURL" "/findings?tier=2"}}
@@ -17,7 +17,7 @@
 
 {{template "section" dict "N" "03" "T" "By system type"}}
 {{template "systems" dict "Systems" .Systems}}
-<p class="muted small mt-2">System types follow the list in NSA PP-26-4956 p.1. "None found" means no connected source reported one, not that none exist.{{if .Other}} {{.Other}} more {{plural .Other "finding is" "findings are"}} of <a class="link" href="/findings?system=other">another type</a>.{{end}}</p>
+<p class="muted small mt-2">"None found" means no connected source reported one, not that none exist.{{if .Other}} {{.Other}} more {{plural .Other "finding is" "findings are"}} of <a class="link" href="/findings?system=other">another type</a>.{{end}}</p>
 
 <div class="grid-2">
 <div>

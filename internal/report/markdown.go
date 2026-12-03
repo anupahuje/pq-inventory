@@ -177,7 +177,7 @@ func writeMitigation(b *strings.Builder, r *Report) {
 		}
 	}
 	if len(tlsRows) > 0 {
-		b.WriteString("TLS services that cannot meet the advisory's TLS profile as observed, or stay on TLS 1.2 per CNSA 1.0 (NSA PP-26-4956 action 2 says to record them here).\n\n")
+		b.WriteString("TLS services that cannot meet the TLS target as observed, or stay on TLS 1.2 with CNSA 1.0 suites.\n\n")
 		b.WriteString("| Endpoint | Kind | Product | Highest version | Status | Reason and next step |\n|---|---|---|---|---|---|\n")
 		for _, e := range tlsRows {
 			hv := "below TLS 1.2"
@@ -195,7 +195,7 @@ func writeMitigation(b *strings.Builder, r *Report) {
 		b.WriteString("Nothing found that you cannot fix yourself. Add items here by hand if a fix above is blocked.\n\n")
 		return
 	}
-	b.WriteString("Items you cannot fix yet, for your plan of action and milestones (NSA PP-26-4956 p.4).\n\n")
+	b.WriteString("Items you cannot fix yet: record the product, owner, compensating controls and the vendor's date.\n\n")
 	b.WriteString("| Product or provider | Location | Algorithm | Criticality | Owner | Proposed path |\n|---|---|---|---|---|---|\n")
 	for _, f := range rows {
 		a := f.Asset
@@ -221,7 +221,7 @@ func writeTLSSection(b *strings.Builder, r *Report) {
 		n[e.Verdict]++
 	}
 	b.WriteString("## TLS 1.3 readiness\n\n")
-	fmt.Fprintf(b, "Each TLS server and load balancer against NSA PP-26-4956 action 2: TLS 1.3, hybrid post-quantum key exchange per RFC 10024 where available, weaker curves and deprecated DH groups removed, and TLS 1.2 per CNSA 1.0 (RFC 9151) only where TLS 1.3 is not possible. %d ready, %d need changes, %d on TLS 1.2 per CNSA 1.0, %d for the mitigation plan.\n\n",
+	fmt.Fprintf(b, "Each TLS server and load balancer against the TLS target: TLS 1.3, hybrid post-quantum key exchange per RFC 10024 where available, weaker curves and deprecated DH groups removed, and TLS 1.2 per CNSA 1.0 (RFC 9151) only where TLS 1.3 is not possible. %d ready, %d need changes, %d on TLS 1.2 per CNSA 1.0, %d for the mitigation plan.\n\n",
 		n[VerdictReady], n[VerdictUpgrade], n[VerdictTLS12CNSA], n[VerdictMitigationPlan])
 	b.WriteString("| Endpoint | Kind | Exposure | TLS 1.3 | TLS 1.2 | Legacy | Post-quantum | Weaker groups | TLS 1.2 CNSA 1.0 | Verdict |\n|---|---|---|---|---|---|---|---|---|---|\n")
 	yn := func(v bool) string {

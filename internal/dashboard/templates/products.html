@@ -1,5 +1,5 @@
 {{define "content"}}{{with .D}}
-{{template "header" dict "Label" "Products" "Title" "Products that carry the cryptography" "Sub" "The advisory asks which products and versions use public-key cryptography, so that vendors can be asked for a date. Worst status first."}}
+{{template "header" dict "Label" "Products" "Title" "Products that carry the cryptography" "Sub" "Which products and versions use public-key cryptography, so you can ask each vendor for a post-quantum date. Worst status first."}}
 {{if .Empty}}<div class="empty"><div class="empty-title">Nothing has run yet</div><a class="link" href="/connections">Add a connection</a> and scan.</div>
 {{else if .Rows}}{{template "products-table" .}}
 {{else}}<div class="empty"><div class="empty-title">No product was identified</div>Collectors record a product when they can observe one (an SSH banner, a library version, a cloud service).</div>{{end}}

@@ -140,7 +140,7 @@
   <div><div class="row-title mono">{{.Endpoint}}</div><div class="row-meta">{{.Kind}}{{if .Product}} · {{.Product}}{{end}}{{if .VerdictText}} · {{.VerdictText}}{{end}}</div></div>
   <div class="row-end"><a class="link" href="#tls-{{.N}}">Steps</a></div>
 </div>{{end}}</div>
-<p class="muted small mt-2">The advisory asks for a mitigation plan for systems that cannot be upgraded (PP-26-4956 p.4): record product, owner, compensating controls and the vendor's date.</p>
+<p class="muted small mt-2">For each system you cannot upgrade yet, record the product, owner, compensating controls and the vendor's date.</p>
 {{else}}<div class="empty"><div class="empty-title">Nothing needs a mitigation plan</div>Every endpoint can reach TLS 1.3, or TLS 1.2 per CNSA 1.0, by configuration.</div>{{end}}
 {{end}}
 

@@ -324,7 +324,7 @@ func judgeTLS(e *TLSEndpoint, cantFix string) {
 		steps = append(steps, "Put the hybrid post-quantum group first in the server's group preference so it is chosen when the client offers it.")
 	}
 	if len(e.WeakGroups) > 0 {
-		steps = append(steps, fmt.Sprintf("Remove the weaker key exchange groups (%s). The advisory says to remove weaker elliptic curve and deprecated Diffie-Hellman options; keep P-384 (CNSA 1.0) as the classical fallback. Clients without hybrid support then use P-384, so check your client population first.", strings.Join(e.WeakGroups, ", ")))
+		steps = append(steps, fmt.Sprintf("Remove the weaker key exchange groups (%s). Keep P-384 (CNSA 1.0) as the classical fallback. Clients without hybrid support then use P-384, so check your client population first.", strings.Join(e.WeakGroups, ", ")))
 	}
 	if e.Legacy {
 		steps = append(steps, "Turn off TLS 1.1 and lower.")
@@ -350,10 +350,10 @@ func judgeTLS(e *TLSEndpoint, cantFix string) {
 		}
 	case !e.TLS13 && e.TLS12 && e.CNSA1TLS12 != nil && *e.CNSA1TLS12 && len(e.WeakGroups) == 0 && !e.Legacy:
 		e.Verdict = VerdictTLS12CNSA
-		e.VerdictText = "TLS 1.2 limited to CNSA 1.0, which the advisory accepts where TLS 1.3 is not possible. Record why TLS 1.3 is not possible, and move to TLS 1.3 when it is."
+		e.VerdictText = "TLS 1.2 limited to CNSA 1.0, acceptable where TLS 1.3 is not possible. Record why TLS 1.3 is not possible, and move to TLS 1.3 when it is."
 	default:
 		e.Verdict = VerdictUpgrade
-		e.VerdictText = "Needs configuration changes to meet the advisory's TLS profile."
+		e.VerdictText = "Needs configuration changes to meet the TLS target."
 	}
 	e.Steps = steps
 }

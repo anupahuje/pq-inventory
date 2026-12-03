@@ -1,5 +1,5 @@
 {{define "content"}}{{with .D}}
-{{template "header" dict "Label" "Findings" "Title" "Every place public-key cryptography is used" "Sub" "Ranked the way NSA PP-26-4956 p.1 says to prioritize. The address bar holds the filters, so a filtered view can be shared as a link."}}
+{{template "header" dict "Label" "Findings" "Title" "Every place public-key cryptography is used" "Sub" "Ranked by what to fix first: algorithms your profile does not approve, then internet-facing, long-lived data, mission-critical and widely depended-on systems. The address bar holds the filters, so a filtered view can be shared as a link."}}
 {{if .Empty}}<div class="empty"><div class="empty-title">Nothing has run yet</div><a class="link" href="/connections">Add a connection</a> and scan.</div>
 {{else}}
 <form class="filters" method="get" action="/findings" data-autosubmit>

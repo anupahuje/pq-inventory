@@ -1,20 +1,17 @@
 # pq-inventory
 
-Open-source, self-hosted inventory of the public-key cryptography you depend on, ranked by what to fix first and how.
+Open-source, self-hosted cryptography inventory. It finds every place you use public-key cryptography, shows which uses need to change for post-quantum, ranks them by what to fix first, and tells you how to fix each one.
 
 You clone it or download a binary, run it on your laptop or a VM, connect your GitHub organization, your Google Cloud projects and your domains once, and it keeps scanning. Nothing leaves your machine.
 
-## Why
-
-In December 2026 the NSA advised immediate actions toward post-quantum cryptography ([PP-26-4956](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF)). Its first action is to inventory where you use RSA and elliptic-curve cryptography and decide what to fix first. Its second is to move TLS services to TLS 1.3 with approved crypto profiles. `pq-inventory` does both, with your own read-only credentials.
-
 ## What it does
 
-1. **Discovers** public-key cryptography in TLS, IPsec, SSH, PKI and certificates, code signing, identity (OIDC, SAML, workload identity), libraries and runtimes, and imported Wi-Fi and appliance records.
+1. **Finds** public-key cryptography in TLS, IPsec, SSH, PKI and certificates, code signing, identity (OIDC, SAML, workload identity), libraries and runtimes, and imported Wi-Fi and appliance records.
 2. **Classifies** each use against a versioned policy profile. Every rule cites a source and says whether it rests on **guidance** (a published source says so) or **inference** (an expert's reading).
-3. **Prioritizes** the way the advisory says: not-approved algorithms first, then by its four factors (internet-facing, protects long-lived data, mission-critical, widely depended on). Each factor says where it came from, and inferred ones are marked.
-4. **Judges every TLS server and load balancer** against advisory action 2: TLS 1.3, hybrid post-quantum key exchange (RFC 10024), weaker curves and deprecated DH groups removed, TLS 1.2 limited to CNSA 1.0 where 1.3 is not possible, and a mitigation-plan row for anything that cannot get there.
+3. **Ranks** what to fix first: algorithms your profile does not approve, then internet-facing systems, systems that protect long-lived data, mission-critical systems and widely depended-on ones. Each factor says where it came from, and inferred ones are marked.
+4. **Checks every TLS server and load balancer** against a clear target: TLS 1.3, hybrid post-quantum key exchange (RFC 10024), weaker curves and deprecated DH groups removed, TLS 1.2 only with CNSA 1.0 suites where 1.3 is not possible, and a mitigation-plan row for anything you cannot change yourself, such as TLS terminated by your hosting platform.
 5. **Gives a fix** for each finding, including server configuration lines and Google Cloud SSL policy commands.
+6. **Tracks progress** between runs, so you see what was fixed and what is new.
 
 ## Quick start: the dashboard
 
@@ -59,15 +56,15 @@ pq-inventory doctor     # which collectors have the credentials they need
 
 | Profile | Use it for |
 |---|---|
-| `interim-2026-12` (default) | NSA advisory PP-26-4956: curves other than P-384/P-521, EdDSA, DSA, deprecated DH and pairing-based cryptography are not approved; RSA-3072+, DH-3072+ and P-384 are stopgaps |
+| `interim-2026-12` (default) | Follows NSA PP-26-4956 (see Background): curves other than P-384/P-521, EdDSA, DSA, deprecated DH and pairing-based cryptography are not approved; RSA-3072+, DH-3072+ and P-384 are stopgaps |
 | `cnsa-2.0` | National Security Systems and suppliers |
 | `nist-ir-8547` | The conventional NIST timeline (deprecated 2030, disallowed 2035) |
 
-The advisory lists 256-bit curves (P-256, X25519, Ed25519) as not approved; that part is guidance. It gives no reason. The claim that they are weakened by a classical attack is an inference, not a confirmed break, and every report labels it as one.
+The default profile lists 256-bit curves (P-256, X25519, Ed25519) as not approved, following the NSA advisory; that part is guidance. The advisory gives no reason. The claim that they are weakened by a classical attack is an inference, not a confirmed break, and every report labels it as one.
 
-## Coverage of the advisory's inventory section
+## What it covers
 
-| The advisory asks for | Where pq-inventory gets it |
+| Area | Where pq-inventory gets it |
 |---|---|
 | TLS | Domain probes (every accepted group, versions, TLS 1.2 suites, DHE size), GCP load balancers and SSL policies, settings in code |
 | IPsec | IKEv2 probe (opt-in; groups 1 to 32 including deprecated 22 to 24, RFC 9370 ML-KEM hybrids), GCP Cloud VPN tunnels |
@@ -89,6 +86,10 @@ The advisory lists 256-bit curves (P-256, X25519, Ed25519) as not approved; that
 - No telemetry. Nothing leaves your machine except the probes and API calls you configure.
 - Private key material and secrets are never written to any output, database or log. Keys are reported by algorithm, size and public fingerprint, and tests check every output path for this.
 - The dashboard binds to 127.0.0.1, refuses other Host headers, and requires a CSRF token for every change.
+
+## Background
+
+The project started from the NSA's December 2026 advisory on immediate steps toward post-quantum cryptography ([PP-26-4956](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF)), which begins with an inventory of where you use RSA and elliptic-curve cryptography. The default profile and the TLS target follow it, and each rule cites the page it comes from. The advisory is written for National Security Systems; applying it elsewhere is your choice, and the `nist-ir-8547` profile gives the conventional timeline.
 
 ## Docs
 
