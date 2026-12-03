@@ -1,0 +1,111 @@
+# Fix recipes for findings from the ike collector (IPsec gateways probed
+# with IKEv2 IKE_SA_INIT). The first matching recipe wins.
+# Placeholders: {location} {algorithm} {groups_accepted} {groups_rejected}
+# {ike_group} {ike_group_name} {deprecated_status} {base_group} {addke1}
+# {preferred_over} {pq_hybrid_probed}.
+# action: tls-config | certificates-pki | upgrade | cannot-fix-yet | none
+#
+# Vendor notes were checked on 2026-12-03 against the linked pages
+# (strongSwan, Palo Alto Networks, Fortinet). Other vendors are not named
+# because their documentation was not checked.
+recipes:
+  - id: ike-hybrid-ok
+    match: {source: [ike], attr: {role: "hybrid-addke"}}
+    action: none
+    title: Keep the hybrid key exchange {algorithm} and make it the only proposal when peers allow
+    steps:
+      - "{location} accepts {base_group} with {addke1} as an additional key exchange (RFC 9370). Post-quantum protection comes from the ML-KEM part."
+      - "Check each tunnel's proposal: the gateway also accepts {groups_accepted} without ML-KEM, so a peer that does not offer the additional key exchange still gets a classical-only tunnel. Make the additional key exchange mandatory per peer once that peer supports it."
+      - "For National Security Systems the target is ML-KEM-1024 (PP-26-4956 p.6)."
+    references:
+      - https://www.rfc-editor.org/rfc/rfc9370
+      - https://datatracker.ietf.org/doc/draft-ietf-ipsecme-ikev2-mlkem/
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: ike-remove-rfc5114-groups
+    match: {source: [ike], usage: [key-exchange], attr: {role: "accepted", ike_group: ["22", "23", "24"]}}
+    action: tls-config
+    title: Remove IKE group {ike_group} ({ike_group_name}) from the gateway's proposals
+    steps:
+      - "{location} accepts IKE group {ike_group} ({algorithm}), one of the RFC 5114 MODP groups with a prime-order subgroup. RFC 8247 section 2.4 marks it {deprecated_status}: the seeds of these groups were never published. The NSA advisory names IKE groups 22-24 as deprecated DH options to remove."
+      - "Delete the group from every IKE (phase 1) and IPsec/child SA (phase 2, PFS) proposal. strongSwan keywords: modp1024s160, modp2048s224, modp2048s256. Many vendors list them as DH group 22, 23 and 24."
+      - "Replace with group 20 (ecp384, P-384). Change both ends of each tunnel in the same window, or add group 20 first, move the peers, then remove the old group."
+      - "If a peer cannot move, record the tunnel and the peer in the mitigation plan."
+    references:
+      - https://www.rfc-editor.org/rfc/rfc8247#section-2.4
+      - https://www.rfc-editor.org/rfc/rfc5114
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+      - https://docs.strongswan.org/docs/latest/config/proposals.html
+
+  - id: ike-remove-small-modp
+    match: {source: [ike], usage: [key-exchange], algorithm: [DH-768, DH-1024, DH-1536, DH-2048], attr: {role: "accepted"}}
+    action: tls-config
+    title: Remove MODP group {ike_group} ({algorithm}) from the gateway's proposals
+    steps:
+      - "{location} accepts IKE group {ike_group} ({ike_group_name}) when it is the only group offered. CNSA 1.0 allows Diffie-Hellman only with a 3072-bit or larger modulus (PP-26-4956 p.7), and RFC 8247 section 2.4 says MUST NOT for group 1 and SHOULD NOT for groups 2 and 5."
+      - "Remove the group from every IKE and IPsec/child SA (PFS) proposal and use group 20 (ecp384, P-384) instead. Use group 15 (modp3072) or 16 (modp4096) only for peers without elliptic-curve support."
+      - "Both ends of a tunnel must change together. Add the new group first, move the peers, then remove the old one."
+      - "If the gateway supports it, add an ML-KEM additional key exchange at the same time (RFC 9370)."
+      - "If a peer cannot move, record the tunnel and the peer in the mitigation plan."
+    references:
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+      - https://www.rfc-editor.org/rfc/rfc8247#section-2.4
+      - https://www.rfc-editor.org/rfc/rfc3526
+
+  - id: ike-remove-weak-curves
+    match: {source: [ike], usage: [key-exchange], algorithm: [ECDH-P256, X25519, X448], attr: {role: "accepted"}}
+    action: tls-config
+    title: Replace {algorithm} (IKE group {ike_group}) with P-384 on the gateway
+    steps:
+      - "{location} accepts IKE group {ike_group} ({ike_group_name}). The advisory lists elliptic curves other than P-384 and P-521 as not approved (PP-26-4956 p.1)."
+      - "Remove the group from every IKE and IPsec/child SA (PFS) proposal and use group 20 (ecp384). strongSwan example: proposals = aes256gcm16-prfsha384-ecp384"
+      - "Both ends of a tunnel must change together. Add group 20 first, move the peers, then remove {ike_group_name}."
+      - "If the gateway supports it, add an ML-KEM additional key exchange at the same time (RFC 9370)."
+      - "If a managed VPN service or a peer you do not control needs this group, record it in the mitigation plan and ask the provider for a date."
+    references:
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+      - https://www.rfc-editor.org/rfc/rfc5903
+      - https://docs.strongswan.org/docs/latest/config/proposals.html
+
+  - id: ike-responder-preferred
+    match: {source: [ike], usage: [key-exchange], attr: {role: "responder-preferred"}}
+    action: tls-config
+    title: Check why the gateway asks peers for {algorithm} (IKE group {ike_group})
+    steps:
+      - "{location} answered INVALID_KE_PAYLOAD and asked for group {ike_group} ({ike_group_name}) when offered {preferred_over}. The probe did not see the gateway complete IKE_SA_INIT with that group, so read the gateway's IKE proposals to confirm."
+      - "If the configured group is below P-384 or MODP-3072, change it to group 20 (ecp384) on both ends of each tunnel."
+    references:
+      - https://www.rfc-editor.org/rfc/rfc7296#section-1.3
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: ike-enable-pq
+    match: {source: [ike], usage: [key-exchange], attr: {summary: "true", pq_supported: "false"}}
+    action: upgrade
+    title: Enable an ML-KEM additional key exchange (RFC 9370) on the IPsec gateway at {location}
+    steps:
+      - "{location} accepts {groups_accepted} and the probe found no post-quantum key exchange (ML-KEM additional key exchange probed: {pq_hybrid_probed}). Recorded VPN traffic can be decrypted later by a quantum computer."
+      - "Keep group 20 (ecp384) as the first key exchange and add ML-KEM as additional key exchange 1. Use ML-KEM-1024 for National Security Systems (PP-26-4956 p.6); ML-KEM-768 is the smaller option. Turn on IKEv2 fragmentation (RFC 7383), because ML-KEM messages are larger than most path MTUs."
+      - "strongSwan with the ml plugin (or an OpenSSL, Botan or wolfSSL build that has ML-KEM): proposals = aes256gcm16-prfsha384-ecp384-ke1_mlkem1024, and the same ke1_ suffix in esp_proposals."
+      - "Palo Alto Networks PAN-OS 11.2 or later: enable IKEv2 fragmentation and the post-quantum key exchange option on the IKE gateway, then add a post-quantum KEM as an additional key exchange round in the IKE Crypto profile (and in the IPSec Crypto profile for rekeys)."
+      - "Fortinet FortiOS 7.6 or later, IKEv2 only: under config vpn ipsec phase1-interface, set dhgrp 20 and set addke1 to an ML-KEM group (36 is ML-KEM-768, 37 is ML-KEM-1024)."
+      - "Other gateways: look for RFC 9370, 'additional key exchange' or 'ML-KEM' in the release notes. If the current release has none, record the gateway in the mitigation plan with the vendor's date. A post-quantum preshared key (RFC 8784) is a stopgap that many gateways already have."
+      - "Both peers of a tunnel need the change. Run pq-inventory again to verify."
+    references:
+      - https://www.rfc-editor.org/rfc/rfc9370
+      - https://datatracker.ietf.org/doc/draft-ietf-ipsecme-ikev2-mlkem/
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+      - https://docs.strongswan.org/docs/latest/config/proposals.html
+      - https://docs.paloaltonetworks.com/network-security/quantum-security/administration/configure-quantum-resistant-ikev2-vpns/configure-post-quantum-ikev2-vpns-with-rfc-9242-and-rfc-9370-hybrid-keys
+      - https://docs.fortinet.com/document/fortigate/7.6.6/administration-guide/249519
+      - https://www.rfc-editor.org/rfc/rfc8784
+
+  - id: ike-classical-fallback
+    match: {source: [ike], usage: [key-exchange], status: [stopgap], attr: {role: "accepted"}}
+    action: tls-config
+    title: Keep {algorithm} only as the classical part of a hybrid key exchange
+    steps:
+      - "{location} accepts IKE group {ike_group} ({ike_group_name}). It is within CNSA 1.0 but still quantum-vulnerable when used alone."
+      - "Keep it as the first key exchange and require an ML-KEM additional key exchange (RFC 9370) on every tunnel whose peer supports one. Prefer group 20 (ecp384) where several groups are configured."
+    references:
+      - https://www.rfc-editor.org/rfc/rfc9370
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF

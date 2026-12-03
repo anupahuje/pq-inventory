@@ -100,6 +100,17 @@ func Normalize(raw string, bits int) string {
 		return "BLS12-381"
 	case "bn254", "bn256", "altbn128", "bn128":
 		return "BN254"
+	// IKE MODP groups (RFC 7296 Appendix B, RFC 3526), by strongSwan keyword.
+	case "modp768", "modp1024", "modp1536", "modp2048", "modp3072", "modp4096", "modp6144", "modp8192":
+		return "DH-" + strings.TrimPrefix(k, "modp")
+	// RFC 5114 MODP groups with a prime-order subgroup (IKE groups 22-24),
+	// named DH-<modulus bits>-<subgroup bits>. RFC 8247 2.4: MUST NOT / SHOULD NOT.
+	case "modp1024s160", "dh1024160", "ikegroup22":
+		return "DH-1024-160"
+	case "modp2048s224", "dh2048224", "ikegroup23":
+		return "DH-2048-224"
+	case "modp2048s256", "dh2048256", "ikegroup24":
+		return "DH-2048-256"
 	case "lms", "hsslms":
 		return "LMS"
 	case "xmss", "xmssmt":

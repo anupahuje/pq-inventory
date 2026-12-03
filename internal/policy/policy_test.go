@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -151,5 +152,28 @@ func TestValidateRejectsRationaleWithoutBasis(t *testing.T) {
 	_, err := Parse([]byte("profile: x\nversion: 1\nrules:\n  - id: a\n    match: {algorithm: [X25519]}\n    status: at-risk\n    basis: guidance\n    source: s\n    rationale: because\n"))
 	if err == nil {
 		t.Fatal("want error for rationale without rationale_basis")
+	}
+}
+
+func TestIKEGroupsClassified(t *testing.T) {
+	cases := map[string]map[string]Status{
+		"interim-2026-12": {"DH-2048-224": StatusLegacy, "DH-3072": StatusStopgap, "DH-2048": StatusAtRisk, "ECDH-P384+ML-KEM-768": StatusPQReady, "X-Wing": StatusPQReady},
+		"cnsa-2.0":        {"DH-1024-160": StatusLegacy, "ECDH-P384+ML-KEM-1024": StatusPQReady, "ECDH-P384+ML-KEM-768": StatusStopgap, "DH-3072": StatusStopgap},
+		"nist-ir-8547":    {"DH-2048-256": StatusLegacy, "ECDH-P256+ML-KEM-768": StatusPQReady},
+	}
+	for prof, want := range cases {
+		p, err := Load(prof)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for alg, st := range want {
+			a := asset.CryptoAsset{Algorithm: alg, Usage: asset.UsageKeyExchange}
+			if n := asset.Family(alg); n == "DH" {
+				fmt.Sscanf(strings.TrimPrefix(alg, "DH-"), "%d", &a.KeyBits)
+			}
+			if got := p.Classify(a).Status; got != st {
+				t.Errorf("%s %s: %s, want %s", prof, alg, got, st)
+			}
+		}
 	}
 }

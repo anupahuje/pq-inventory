@@ -11,6 +11,14 @@ description: >
   P-384) are interim stopgaps. Everything else public-key is at risk because
   CNSA never approved it.
 rules:
+  - id: ike-deprecated-groups
+    match:
+      algorithm: [DH-1024-160, DH-2048-224, DH-2048-256]
+    status: legacy
+    basis: guidance
+    source: "NSA PP-26-4956 p.2: remove deprecated Diffie-Hellman options such as IKE groups 22-24 https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF; RFC 8247 section 2.4 (group 22 MUST NOT, 23 and 24 SHOULD NOT) https://www.rfc-editor.org/rfc/rfc8247#section-2.4"
+    note: RFC 5114 groups with small subgroups. Remove them from every IKE proposal.
+
   - id: weak-classical
     match:
       family: [RSA, DSA, DH]
@@ -29,11 +37,12 @@ rules:
 
   - id: cnsa2-approved
     match:
-      algorithm: [ML-KEM-1024, ML-DSA-87, SecP384r1MLKEM1024]
+      algorithm: [ML-KEM-1024, ML-DSA-87, SecP384r1MLKEM1024, ECDH-P384+ML-KEM-1024, ECDH-P521+ML-KEM-1024,
+                  DH-3072+ML-KEM-1024, DH-4096+ML-KEM-1024, DH-6144+ML-KEM-1024, DH-8192+ML-KEM-1024]
     status: pq-ready
     basis: guidance
     source: "NSA PP-26-4956 p.6, Table I (ML-KEM-1024, ML-DSA-87) and p.2 (hybrids per RFC 10024) https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
-    note: For SecP384r1MLKEM1024, CNSA 2.0 compliance comes from the ML-KEM-1024 component.
+    note: For hybrids (SecP384r1MLKEM1024, IKEv2 RFC 9370 base+ML-KEM-1024), CNSA 2.0 compliance comes from the ML-KEM-1024 component.
 
   - id: stateful-hash-code-signing
     match:
@@ -67,6 +76,14 @@ rules:
     basis: inference
     source: "X-Wing hybrid KEM (ML-KEM-768 + X25519), IETF draft-connolly-cfrg-xwing-kem https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/"
     note: Uses ML-KEM-768, below the CNSA 2.0 parameter set (ML-KEM-1024).
+
+  - id: hybrid-below-cnsa2
+    match:
+      family: [hybrid-KEM]
+    status: stopgap
+    basis: guidance
+    source: "NSA PP-26-4956 p.6, Table I: only ML-KEM-1024 is approved for key establishment https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
+    note: Hybrid with a post-quantum component below CNSA 2.0 (ML-KEM-768) or a classical part outside CNSA 1.0. Move to P-384 plus ML-KEM-1024.
 
   - id: cnsa1-interim
     match:

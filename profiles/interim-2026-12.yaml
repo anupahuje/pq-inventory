@@ -22,6 +22,14 @@ description: >
   are stopgaps, RSA-2048 is for legacy support only, and hybrid post-quantum
   key exchange is expected.
 rules:
+  - id: ike-deprecated-groups
+    match:
+      algorithm: [DH-1024-160, DH-2048-224, DH-2048-256]
+    status: legacy
+    basis: guidance
+    source: "NSA PP-26-4956 p.2: remove deprecated Diffie-Hellman options such as IKE groups 22-24 https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF; RFC 8247 section 2.4 (group 22 MUST NOT, 23 and 24 SHOULD NOT) https://www.rfc-editor.org/rfc/rfc8247#section-2.4"
+    note: RFC 5114 groups with small subgroups. Remove them from every IKE proposal.
+
   - id: weak-classical
     match:
       family: [RSA, DSA, DH]
@@ -73,6 +81,14 @@ rules:
     source: "X-Wing hybrid KEM (ML-KEM-768 + X25519), IETF draft-connolly-cfrg-xwing-kem https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/"
     note: Post-quantum through its ML-KEM-768 component. Not named in the NSA advisory or a NIST standard; classified by inference.
 
+  - id: ike-hybrid
+    match:
+      family: [hybrid-KEM]
+    status: pq-ready
+    basis: guidance
+    source: "NSA PP-26-4956 p.2 (enable PQC, hybrid where available) https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF; RFC 9370 multiple key exchanges in IKEv2 https://www.rfc-editor.org/rfc/rfc9370; ML-KEM in IKEv2 per draft-ietf-ipsecme-ikev2-mlkem https://datatracker.ietf.org/doc/draft-ietf-ipsecme-ikev2-mlkem/"
+    note: IKEv2 hybrid (classical group plus ML-KEM as an additional key exchange). Post-quantum protection comes from the ML-KEM component; the IKEv2 ML-KEM codepoints are in the IANA registry, the document is still a draft in the RFC Editor queue.
+
   - id: pq-nonstandard-hybrid
     match:
       algorithm: [sntrup761x25519]
@@ -99,6 +115,15 @@ rules:
     status: at-risk
     basis: guidance
     source: "NSA PP-26-4956 p.1: pairing-based cryptography is not approved https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
+
+  - id: cnsa1-dh
+    match:
+      family: [DH]
+      min_bits: 3072
+    status: stopgap
+    basis: guidance
+    source: "NSA PP-26-4956 p.7, Table II: CNSA 1.0 allows Diffie-Hellman with a 3072-bit or larger modulus https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
+    note: Classical, so still quantum-vulnerable. Pair it with ML-KEM (RFC 9370) and plan the move to CNSA 2.0.
 
   - id: nsa-nonapproved
     match:

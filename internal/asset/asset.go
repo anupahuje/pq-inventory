@@ -23,6 +23,7 @@ const (
 	SourceImport   Source = "import"
 	SourceAWS      Source = "aws"
 	SourceVercel   Source = "vercel"
+	SourceIKE      Source = "ike"
 )
 
 // Usage says what the key or algorithm is used for.
@@ -168,6 +169,8 @@ func MakeID(src Source, location string, usage Usage, algorithm string) string {
 // "RSA-2048", "ECDSA" for "ECDSA-P256", "hybrid-KEM" for "X25519MLKEM768".
 func Family(alg string) string {
 	switch {
+	case strings.Contains(alg, "+ML-KEM-"): // IKEv2 RFC 9370 hybrid, e.g. ECDH-P384+ML-KEM-1024
+		return "hybrid-KEM"
 	case strings.HasPrefix(alg, "RSA"):
 		return "RSA"
 	case strings.HasPrefix(alg, "ECDSA-"):
