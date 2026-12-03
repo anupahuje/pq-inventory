@@ -227,7 +227,7 @@ func TLSAssets(r *TLSResult) []asset.CryptoAsset {
 			Source: asset.SourceExternal, Location: loc, Usage: asset.UsageKeyExchange,
 			Algorithm: name, Exposure: r.Exposure, Confidence: asset.ConfidenceMedium,
 			Evidence:   asset.Evidence{Observed: fmt.Sprintf("The server accepts %s when a client offers only that group.", name)},
-			Attributes: map[string]string{"role": role},
+			Attributes: map[string]string{"role": role, "groups_accepted": attrs["groups_accepted"]},
 		}
 		a.Finalize()
 		out = append(out, a)

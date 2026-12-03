@@ -36,6 +36,7 @@ func (s Severity) AtLeast(min Severity) bool { return severityOrder[s] >= severi
 // Fix is the concrete remediation for a finding.
 type Fix struct {
 	RecipeID   string   `json:"recipe_id"`
+	Action     string   `json:"action"`
 	Title      string   `json:"title"`
 	Steps      []string `json:"steps"`
 	References []string `json:"references,omitempty"`

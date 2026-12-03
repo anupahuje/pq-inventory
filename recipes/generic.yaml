@@ -1,0 +1,23 @@
+# Fallback recipes, used when no source-specific recipe matches.
+recipes:
+  - id: generic-legacy
+    match: {status: [legacy]}
+    action: upgrade
+    title: Replace {algorithm}, which is already disallowed
+    steps:
+      - "{algorithm} at {location} is below current minimums even without quantum computers. Replace it with ML-KEM / ML-DSA where supported, otherwise P-384 or RSA-3072+."
+
+  - id: generic-at-risk
+    match: {status: [at-risk, unknown]}
+    action: upgrade
+    title: Migrate {algorithm} at {location}
+    steps:
+      - "Move to a post-quantum algorithm (ML-KEM for key establishment, ML-DSA for signatures) where the component supports it."
+      - "Otherwise use P-384 or RSA-3072+ as a stopgap and record the item in the mitigation plan."
+
+  - id: generic-stopgap
+    match: {status: [stopgap]}
+    action: upgrade
+    title: Keep {algorithm} for now; plan the post-quantum replacement
+    steps:
+      - "{algorithm} is an acceptable stopgap under this profile. Plan the move to ML-KEM / ML-DSA."

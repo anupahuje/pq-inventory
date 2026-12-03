@@ -1,0 +1,144 @@
+# Fix recipes for findings from the external collector.
+# The first matching recipe wins. Placeholders: {location} {algorithm}
+# {not_after} {pq_groups} {groups_accepted}.
+# action: tls-config | certificates-pki | upgrade | cannot-fix-yet | none
+recipes:
+  - id: jwks-private-key-published
+    match: {source: [external], attr: {private_key_material_published: "*"}}
+    action: certificates-pki
+    title: Remove private key members from the published JWKS and rotate the key now
+    steps:
+      - "The JWKS at {location} publishes private key members. Anyone can sign tokens with this key."
+      - "Remove the private members from the JWKS document; publish only kty, kid, use, alg and the public members."
+      - "Generate a new signing key, publish its public JWK, switch signing to it, and revoke the exposed key."
+    references:
+      - https://www.rfc-editor.org/rfc/rfc7517#section-9.3
+
+  - id: no-action
+    match: {status: [pq-ready]}
+    action: none
+    title: No change needed
+    steps:
+      - "{algorithm} is post-quantum. Keep it, and remove classical-only options when your clients allow it."
+
+  - id: ssh-kex
+    match: {source: [external], location_prefix: ["ssh://"], usage: [key-exchange], attr: {role: ["classical-fallback"]}}
+    action: tls-config
+    title: Remove classical-only SSH key exchange where clients allow it
+    steps:
+      - "Clients without post-quantum support still get {algorithm} at {location}."
+      - "Once all clients run OpenSSH 9.9+, restrict sshd_config: KexAlgorithms mlkem768x25519-sha256"
+
+  - id: ssh-host-key
+    match: {source: [external], usage: [host-key], status: [at-risk, legacy, unknown]}
+    action: certificates-pki
+    title: Add a P-384 SSH host key at {location} and prefer it
+    steps:
+      - "The host key is {algorithm}. OpenSSH has no post-quantum host keys yet, so the stopgap is ECDSA P-384 or RSA-3072+."
+      - "ssh-keygen -t ecdsa -b 384 -f /etc/ssh/ssh_host_ecdsa_key, add HostKey /etc/ssh/ssh_host_ecdsa_key to sshd_config, then distribute the new fingerprint to clients (known_hosts or SSH certificates)."
+      - "Record the remaining classical host key in the mitigation plan until post-quantum host keys are available."
+
+  - id: ssh-kex-negotiated
+    match: {source: [external], location_prefix: ["ssh://"], usage: [key-exchange], status: [at-risk, legacy, unknown, stopgap]}
+    action: upgrade
+    title: Enable post-quantum SSH key exchange at {location}
+    steps:
+      - "The server would negotiate {algorithm} with a current OpenSSH client."
+      - "Upgrade to OpenSSH 9.9+ (or a server that supports mlkem768x25519-sha256) and put it first: KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,curve25519-sha256"
+
+  - id: tls-pq-not-preferred
+    match: {source: [external], usage: [key-exchange], attr: {pq_supported_not_negotiated: "true"}}
+    action: tls-config
+    title: Put the post-quantum hybrid first in the server's key-exchange preference
+    steps:
+      - "{location} already supports {pq_groups} but chose {algorithm} for a client that offered both. The server's group order puts classical first."
+      - "Move the hybrid to the front of the group list. nginx with OpenSSL 3.5+: ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1; Apache httpd with OpenSSL 3.5+: SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:secp384r1"
+      - "On a CDN or managed load balancer, select its post-quantum TLS policy or setting."
+      - "Run pq-inventory again and check that the negotiated group is {pq_groups}."
+    references:
+      - https://datatracker.ietf.org/doc/rfc10024/
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: tls-enable-pq
+    match: {source: [external], usage: [key-exchange], attr: {role: negotiated}}
+    action: upgrade
+    title: Enable hybrid post-quantum key exchange (X25519MLKEM768) on this endpoint
+    steps:
+      - "{location} negotiated {algorithm} and accepted no post-quantum group."
+      - "Make sure the TLS stack supports ML-KEM hybrids: OpenSSL 3.5+, BoringSSL/AWS-LC current, or Go 1.24+ (on by default). Upgrade the server, proxy or load balancer if not."
+      - "Enable the group and put it first. nginx: ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1; Go: leave tls.Config.CurvePreferences empty or include tls.X25519MLKEM768. For National Security Systems use SecP384r1MLKEM1024 (CNSA 2.0)."
+      - "On a CDN or managed load balancer, select its post-quantum TLS policy. If none exists, record the endpoint in the mitigation plan and ask the provider for a date."
+      - "Run pq-inventory again to verify."
+    references:
+      - https://datatracker.ietf.org/doc/rfc10024/
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: tls-remove-weak-groups
+    match: {source: [external], usage: [key-exchange], status: [at-risk, legacy, unknown], attr: {role: "accepted"}}
+    action: tls-config
+    title: Remove {algorithm} from the server's accepted key-exchange groups
+    steps:
+      - "{location} still accepts {algorithm} from clients that offer only that group. Groups accepted: {groups_accepted}."
+      - "The advisory asks to remove weaker elliptic-curve options (PP-26-4956 p.2). Keep the hybrid first and P-384 as the classical fallback, e.g. nginx: ssl_ecdh_curve X25519MLKEM768:SecP384r1MLKEM1024:secp384r1;"
+      - "Removing X25519 or P-256 can break older clients. If you must keep one for compatibility, record it in the mitigation plan with the clients that need it."
+    references:
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: tls-pq-accepted-not-preferred
+    match: {source: [external], usage: [key-exchange], attr: {role: "accepted-not-preferred"}}
+    action: tls-config
+    title: The server accepts {algorithm} but does not prefer it
+    steps:
+      - "Move {algorithm} to the front of the group list so capable clients use it."
+
+  - id: tls-old-protocol
+    match: {source: [external], usage: [protocol], algorithm: [TLS-1.0, TLS-1.1, SSL-3.0]}
+    action: tls-config
+    title: Disable {algorithm}
+    steps:
+      - "{location} still accepts {algorithm}. Disable it. nginx: ssl_protocols TLSv1.2 TLSv1.3; Apache: SSLProtocol -all +TLSv1.2 +TLSv1.3"
+      - "If a client needs it, record the server and the client in the mitigation plan (PP-26-4956 p.2)."
+    references:
+      - https://www.rfc-editor.org/rfc/rfc8996
+
+  - id: tls-enable-13
+    match: {source: [external], usage: [protocol]}
+    action: upgrade
+    title: Enable TLS 1.3 on {location}
+    steps:
+      - "Post-quantum key exchange exists only in TLS 1.3. Enable it: nginx ssl_protocols TLSv1.2 TLSv1.3; Apache SSLProtocol -all +TLSv1.2 +TLSv1.3; upgrade the TLS library if it lacks TLS 1.3."
+      - "Note that TLS 1.3 key exchange groups are configured separately from TLS 1.2 cipher suites (PP-26-4956 p.2, footnote 2)."
+      - "Where TLS 1.3 is not possible, keep TLS 1.2 with CNSA 1.0 suites (P-384, RSA-3072+) and record the server in the mitigation plan."
+    references:
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: cert-ca-managed
+    match: {source: [external], usage: [certificate], attr: {chain_position: ["intermediate", "root"]}}
+    action: cannot-fix-yet
+    title: Ask your certificate authority for its post-quantum and P-384 roadmap
+    steps:
+      - "This {algorithm} CA certificate belongs to your certificate authority, not to you. It expires {not_after}."
+      - "Ask the CA when it will offer RSA-3072 or P-384 chains now, and ML-DSA chains later (PP-26-4956 p.2, step 3). Switch CA or chain if another option is available."
+      - "Record the dependency in the mitigation plan."
+    references:
+      - https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors
+
+  - id: cert-leaf-reissue
+    match: {source: [external], usage: [certificate], status: [at-risk, legacy, unknown]}
+    action: certificates-pki
+    title: Reissue the certificate for {location} with a P-384 key at its next renewal ({not_after})
+    steps:
+      - "The leaf certificate has a {algorithm} key and expires {not_after}. Reissuing at renewal is the cheapest moment to change the key."
+      - "Request an ECDSA P-384 key (or RSA-3072+ if clients need RSA). certbot: certbot renew --key-type ecdsa --elliptic-curve secp384r1 --force-renewal; for a managed certificate, change the key algorithm setting."
+      - "Plan ML-DSA certificates once your CA and clients support them."
+    references:
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: jwks-token-signing
+    match: {source: [external], usage: [token-signing, key-wrap]}
+    action: certificates-pki
+    title: Plan rotation of the {algorithm} token signing key
+    steps:
+      - "Tokens are signed with {algorithm}. Signatures are not exposed to harvest-now-decrypt-later, but long-lived keys and tokens are."
+      - "Short term: rotate to ES384 (P-384) or PS256/RS256 with RSA-3072+ if your identity provider supports it, and shorten key and token lifetimes."
+      - "Plan ML-DSA (JOSE/COSE drafts) once your identity provider and libraries support it."
