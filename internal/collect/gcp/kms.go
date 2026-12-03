@@ -229,8 +229,7 @@ func (c *collector) scanKMS(ctx context.Context) {
 }
 
 func (c *collector) kmsKey(ctx context.Context, k kmsKey, unknown map[string]bool) {
-	usage, ok := kmsUsage(k.Purpose)
-	if !ok {
+	if _, ok := kmsUsage(k.Purpose); !ok {
 		return // symmetric or MAC key
 	}
 	var versions []kmsVersion
@@ -254,7 +253,20 @@ func (c *collector) kmsKey(ctx context.Context, k kmsKey, unknown map[string]boo
 		c.note("kms", fmt.Sprintf("Cloud KMS versions of %s: %s; using the key's version template", k.Name,
 			describe(err, "cloudkms.googleapis.com", "cloudkms.cryptoKeyVersions.list")))
 	}
+	for _, a := range kmsKeyAssets(k, versions, verErr, unknown) {
+		c.emit(a)
+	}
+}
 
+// kmsKeyAssets describes one asymmetric key: one asset per algorithm among
+// its enabled versions, or the version template when none is enabled. It is
+// shared by the direct API path and the Cloud Asset Inventory path.
+func kmsKeyAssets(k kmsKey, versions []kmsVersion, verErr bool, unknown map[string]bool) []asset.CryptoAsset {
+	usage, ok := kmsUsage(k.Purpose)
+	if !ok {
+		return nil
+	}
+	var out []asset.CryptoAsset
 	// Group enabled versions by algorithm: one asset per key and algorithm.
 	type group struct {
 		raw, protection string
@@ -311,7 +323,7 @@ func (c *collector) kmsKey(ctx context.Context, k kmsKey, unknown map[string]boo
 			Attributes: a,
 		}
 		ApplyLabels(&ca, k.Labels)
-		c.emit(ca)
+		out = append(out, ca)
 	}
 
 	if len(order) == 0 {
@@ -322,10 +334,10 @@ func (c *collector) kmsKey(ctx context.Context, k kmsKey, unknown map[string]boo
 		}
 		raw := k.VersionTemplate.Algorithm
 		if raw == "" {
-			return
+			return nil
 		}
 		mk(raw, attrs(raw, k.VersionTemplate.ProtectionLevel, state), "Cloud KMS key version template algorithm "+raw, conf)
-		return
+		return out
 	}
 	for _, raw := range order {
 		g := groups[raw]
@@ -333,4 +345,5 @@ func (c *collector) kmsKey(ctx context.Context, k kmsKey, unknown map[string]boo
 		a["enabled_versions"] = fmt.Sprint(g.count)
 		mk(raw, a, fmt.Sprintf("Cloud KMS key with %d enabled version(s) using %s", g.count, raw), asset.ConfidenceHigh)
 	}
+	return out
 }

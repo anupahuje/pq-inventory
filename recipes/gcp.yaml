@@ -4,6 +4,157 @@
 # {kms_algorithm} {used_by} {service_account} {key_id} {not_after}.
 # action: tls-config | certificates-pki | upgrade | cannot-fix-yet | none
 recipes:
+  # --- Load balancer front ends (one summary per target HTTPS/SSL proxy) ---
+  # NSA PP-26-4956 action 2: move TLS to 1.3; where that is not possible use
+  # TLS 1.2 with CNSA 1.0 suites and record the rest in the mitigation plan.
+  - id: gcp-lb-tls13-only
+    match: {source: [gcp], usage: [protocol], algorithm: [TLS-1.3], attr: {role: [endpoint-summary]}}
+    action: none
+    title: Load balancer {proxy} accepts TLS 1.3 only; no TLS version change needed
+    steps:
+      - "{location} uses SSL policy {ssl_policy} (profile {ssl_profile}, minimum {min_tls_version}). Nothing below TLS 1.3 is accepted."
+      - "Post-quantum key exchange setting: {post_quantum_key_exchange}. Keep it ENABLED or DEFAULT so the load balancer negotiates X25519MLKEM768 with clients that offer it; DEFERRED turns it off until October 2027."
+
+  - id: gcp-lb-default-policy
+    match: {source: [gcp], usage: [protocol], attr: {role: [endpoint-summary], ssl_policy: [default]}}
+    action: tls-config
+    title: Attach an SSL policy to load balancer {proxy}; Google's default allows TLS 1.0
+    steps:
+      - "{location} has no SSL policy, so it uses Google's default: profile COMPATIBLE, minimum TLS 1.0, including RSA key transport, CBC and 3DES suites. Addresses: {forwarding_rule_ips}. Hostnames: {hostnames}."
+      - "If every client supports TLS 1.3 (the advisory's first choice): gcloud compute ssl-policies create pq-tls13 --profile RESTRICTED --min-tls-version 1.3 --project {project} (add --region {region} instead of the default global scope for a regional load balancer). Minimum TLS 1.3 is only available with the RESTRICTED profile."
+      - "Otherwise TLS 1.2 with CNSA 1.0 suites only: gcloud compute ssl-policies create pq-cnsa-tls12 --profile CUSTOM --min-tls-version 1.2 --custom-features TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 --project {project}"
+      - "Attach it: gcloud compute target-https-proxies update {proxy} --ssl-policy pq-cnsa-tls12 --project {project} (gcloud compute target-ssl-proxies update for an SSL proxy; add --region {region} for a regional proxy)."
+      - "Limits to record in the mitigation plan: a CUSTOM policy does not change TLS 1.3, where the load balancer still offers TLS_AES_128_GCM_SHA256 and TLS_CHACHA20_POLY1305_SHA256, and Google chooses the ECDHE curve (P-256, P-384 or X25519), so P-384 cannot be forced. The RSA suite needs an RSA-3072+ certificate and the ECDSA suite a P-384 certificate to meet CNSA 1.0."
+      - "Validate: run the scan again. The proxy should show ssl_policy pq-cnsa-tls12, cnsa1_tls12_compliant true, and the probe of {forwarding_rule_ips} should refuse TLS 1.0 and 1.1."
+    references:
+      - https://cloud.google.com/load-balancing/docs/ssl-policies-concepts
+      - https://cloud.google.com/load-balancing/docs/use-ssl-policies
+      - https://www.rfc-editor.org/rfc/rfc9151
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: gcp-lb-cnsa-tls12
+    match: {source: [gcp], usage: [protocol], attr: {role: [endpoint-summary], cnsa1_tls12_compliant: ["true"]}}
+    action: tls-config
+    title: Load balancer {proxy} meets CNSA 1.0 for TLS 1.2; move to TLS 1.3 only when clients allow
+    steps:
+      - "{location} uses SSL policy {ssl_policy} (profile {ssl_profile}, minimum {min_tls_version}) with only {tls12_cipher_suites}. That is the advisory's fallback where TLS 1.3 is not yet possible."
+      - "Record the clients that still need TLS 1.2 in the mitigation plan. When none remain: gcloud compute ssl-policies update {ssl_policy} --profile RESTRICTED --min-tls-version 1.3 --project {project}"
+      - "Keep the post-quantum key exchange setting ENABLED or DEFAULT (now {post_quantum_key_exchange})."
+    references:
+      - https://cloud.google.com/load-balancing/docs/ssl-policies-concepts
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: gcp-lb-policy
+    match: {source: [gcp], usage: [protocol], attr: {role: [endpoint-summary]}}
+    action: tls-config
+    title: Restrict SSL policy {ssl_policy} on load balancer {proxy} (minimum {min_tls_version}, profile {ssl_profile})
+    steps:
+      - "{location} uses SSL policy {ssl_policy}: profile {ssl_profile}, minimum {min_tls_version}. TLS 1.2-and-earlier suites enabled: {tls12_cipher_suites}. Addresses: {forwarding_rule_ips}. Hostnames: {hostnames}."
+      - "If every client supports TLS 1.3: gcloud compute ssl-policies update {ssl_policy} --profile RESTRICTED --min-tls-version 1.3 --project {project} (add --region {region} for a regional policy)."
+      - "Otherwise TLS 1.2 with CNSA 1.0 suites only: gcloud compute ssl-policies update {ssl_policy} --profile CUSTOM --min-tls-version 1.2 --custom-features TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 --project {project}"
+      - "An SSL policy can be shared: the update changes every proxy that uses {ssl_policy}. To change only this one, create a new policy with the same flags (gcloud compute ssl-policies create pq-cnsa-tls12 ...) and attach it: gcloud compute target-https-proxies update {proxy} --ssl-policy pq-cnsa-tls12 --project {project} (target-ssl-proxies update for an SSL proxy)."
+      - "Limits to record in the mitigation plan: a CUSTOM policy does not change TLS 1.3 suites, and Google chooses the ECDHE curve (P-256, P-384 or X25519). Keep post-quantum key exchange ENABLED or DEFAULT (now {post_quantum_key_exchange})."
+      - "Validate: run the scan again. The proxy should show cnsa1_tls12_compliant true (or minimum TLS_1_3), and the probe of {forwarding_rule_ips} should refuse older versions."
+    references:
+      - https://cloud.google.com/load-balancing/docs/ssl-policies-concepts
+      - https://cloud.google.com/load-balancing/docs/use-ssl-policies
+      - https://www.rfc-editor.org/rfc/rfc9151
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  # --- Cloud VPN ---
+  - id: gcp-vpn-ikev1
+    match: {source: [gcp], attr: {system_type: [ipsec], ike_version: ["1"]}}
+    action: upgrade
+    title: Move VPN tunnel {tunnel} from IKEv1 to IKEv2
+    steps:
+      - "{location} uses IKEv1, where Cloud VPN proposes only AES-CBC-128, SHA-1 and Diffie-Hellman group 2 (1024-bit). Peers: {peer_ips}."
+      - "A tunnel's IKE version cannot be edited. Create a replacement tunnel with --ike-version 2 on the same gateway (gcloud compute vpn-tunnels create NEW_NAME --ike-version 2 ...), configure the peer device for IKEv2 with AES-256-GCM and group 20 (P-384) or 21, move the routes, then delete the old tunnel."
+      - "Cloud VPN documents no post-quantum key exchange. Record the tunnel in the mitigation plan and protect long-lived data inside it with application-layer encryption."
+    references:
+      - https://cloud.google.com/network-connectivity/docs/vpn/concepts/supported-ike-ciphers
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: gcp-vpn-tunnel
+    match: {source: [gcp], attr: {system_type: [ipsec]}}
+    action: cannot-fix-yet
+    title: VPN tunnel {tunnel} uses classical IKE key exchange; Cloud VPN offers no post-quantum option
+    steps:
+      - "{location} ({vpn_type}, IKEv{ike_version}) offers Diffie-Hellman groups {dh_groups}; the peer ({peer_ips}) chooses. Source: {cipher_source}."
+      - "Set the peer device to propose only AES-256-GCM with group 20 (P-384, CNSA 1.0) so the weaker groups are never chosen. Where the tunnel supports it, pin the same choice on the Google side with the tunnel's cipher configuration (see the supported ciphers page)."
+      - "Record the tunnel in the mitigation plan. Data that must stay confidential for years should not rely on the tunnel alone: use TLS 1.3 with X25519MLKEM768 inside it."
+    references:
+      - https://cloud.google.com/network-connectivity/docs/vpn/concepts/supported-ike-ciphers
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  # --- PKI, code signing, identity, databases, clusters, DNS ---
+  - id: gcp-private-ca
+    match: {source: [gcp], usage: [certificate], attr: {ca_type: "*"}, status: [at-risk, legacy, stopgap, unknown]}
+    action: certificates-pki
+    title: Plan the replacement of private CA {location} ({algorithm})
+    steps:
+      - "{location} is a {ca_type} certificate authority in state {state} with key {key_spec}. Every certificate it issued depends on this key."
+      - "The advisory asks for roots of RSA-3072 or P-384 until post-quantum certificates are usable. Create the replacement in the same pool: gcloud privateca roots create NEW_CA --pool POOL --location LOCATION --key-algorithm ec-p384-sha384 --subject 'CN=..., O=...' (gcloud privateca subordinates create for a subordinate)."
+      - "Distribute the new CA certificate to everything that trusts the old one, issue new leaf certificates from it, then disable the old CA (gcloud privateca roots disable). Check CA Service for ML-DSA key algorithms before you start; use one if your clients can verify it."
+    references:
+      - https://cloud.google.com/certificate-authority-service/docs/choosing-key-algorithm
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: gcp-attestor-key
+    match: {source: [gcp], usage: [code-signing], attr: {attestor: "*"}, status: [at-risk, legacy, stopgap, unknown]}
+    action: certificates-pki
+    title: Add a stronger key to Binary Authorization attestor {attestor} ({algorithm})
+    steps:
+      - "Attestor {attestor} verifies container image attestations with key {key_id} ({signature_algorithm}). A forged attestation would let an unapproved image deploy."
+      - "Create a Cloud KMS signing key (ec-sign-p384-sha384 as the stopgap; an ML-DSA algorithm if Binary Authorization accepts it when you do this) and add it: gcloud container binauthz attestors public-keys add --attestor {attestor} --keyversion KEY_VERSION_RESOURCE --project {project}"
+      - "Sign new attestations with the new key, re-attest images still in use, then remove the old key: gcloud container binauthz attestors public-keys remove {key_id} --attestor {attestor} --project {project}"
+    references:
+      - https://cloud.google.com/binary-authorization/docs/key-management
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: gcp-workload-identity-provider
+    match: {source: [gcp], usage: [token-signing], attr: {provider_type: "*"}}
+    action: cannot-fix-yet
+    title: Workload identity provider {location} trusts an outside {provider_type} issuer
+    steps:
+      - "This provider lets workloads outside Google Cloud get credentials by presenting a token from {issuer}. The issuer chooses the signing algorithm; Google Cloud only verifies it."
+      - "Find the issuer's keys: add its JWKS URL to the domains connector (or run pq-inventory with --domains) to see the algorithms it publishes. Ask the issuer for its post-quantum plan and record the dependency in the mitigation plan."
+      - "Keep the attribute condition on the provider narrow, and delete providers that are no longer used."
+    references:
+      - https://cloud.google.com/iam/docs/workload-identity-federation
+
+  - id: gcp-sql-server-ca
+    match: {source: [gcp], usage: [certificate], attr: {purpose: [database-server-ca]}}
+    action: certificates-pki
+    title: Cloud SQL instance {location} server CA uses {algorithm}; require TLS and plan the CA change
+    steps:
+      - "{location} ({product_version}) has SSL mode {ssl_mode}. Its server certificate chains to a CA with a {algorithm} key."
+      - "Require encryption first if it is not required: gcloud sql instances patch INSTANCE --ssl-mode ENCRYPTED_ONLY --project {project} (TRUSTED_CLIENT_CERTIFICATE_REQUIRED also requires client certificates)."
+      - "The per-instance Google-managed CA is RSA-2048 and cannot be changed in place. Cloud SQL's server CA mode lets an instance use a CA Service pool you control (customer-managed), where you choose the CA key (P-384 or RSA-3072+). Check the server CA mode documentation for whether your instance can switch or must be recreated, and record it in the mitigation plan."
+    references:
+      - https://cloud.google.com/sql/docs/postgres/configure-ssl-instance
+      - https://cloud.google.com/sql/docs/postgres/authorize-ssl
+
+  - id: gcp-gke-cluster-ca
+    match: {source: [gcp], usage: [certificate], attr: {purpose: [kubernetes-cluster-ca]}}
+    action: cannot-fix-yet
+    title: GKE cluster {location} control plane CA uses {algorithm}; Google chooses the key type
+    steps:
+      - "{location} runs {product_version}. Its cluster CA has a {algorithm} key, which GKE creates and manages; there is no setting for the key type."
+      - "Reduce who can reach the control plane ({exposure_source}): enable authorized networks or disable the public endpoint and use the DNS-based endpoint with IAM."
+      - "Record it in the mitigation plan and keep the cluster on a current release channel so it picks up post-quantum control plane changes when Google ships them."
+    references:
+      - https://cloud.google.com/kubernetes-engine/docs/concepts/network-isolation
+      - https://cloud.google.com/kubernetes-engine/docs/how-to/credential-rotation
+
+  - id: gcp-dnssec
+    match: {source: [gcp], usage: [signature], attr: {purpose: [dnssec]}}
+    action: cannot-fix-yet
+    title: DNSSEC {dnssec_key_type} for zone {dns_name} uses {algorithm}; no post-quantum DNSSEC algorithm is standardized
+    steps:
+      - "Zone {zone} signs with {dnssec_algorithm}. Cloud DNS offers RSA and ECDSA (P-256, P-384) DNSSEC algorithms only."
+      - "Record it in the mitigation plan. If the zone uses RSA-1024 zone-signing keys or rsasha1, move to ecdsap384sha384 or rsasha256 with 2048-bit keys: DNSSEC must be turned off and on again to change algorithms, which needs a DS record change at the registrar."
+    references:
+      - https://cloud.google.com/dns/docs/dnssec-advanced
   - id: gcp-kms-signing-key
     match: {source: [gcp], usage: [signature], attr: {purpose: [ASYMMETRIC_SIGN]}, status: [at-risk, legacy, stopgap, unknown]}
     action: certificates-pki

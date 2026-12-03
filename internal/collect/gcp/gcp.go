@@ -1,14 +1,22 @@
-// Package gcp inventories public-key cryptography in a Google Cloud project:
-// Cloud KMS key algorithms, load balancer SSL policies, user-managed service
-// account keys, and certificates (Compute Engine SSL certificates and
-// Certificate Manager).
+// Package gcp inventories public-key cryptography in Google Cloud.
 //
-// It calls the Google Cloud REST APIs directly over net/http with Application
-// Default Credentials and the read-only cloud-platform scope. Every request is
-// a GET, except the testIamPermissions POST used by Check, which changes
-// nothing. The collector never requests private key material: it does not
-// call any endpoint that returns a service account private key, and it parses
-// only CERTIFICATE PEM blocks.
+// Two paths share the parsing code:
+//
+//   - ScanScope (v0.2, the "gcp" connector): one read-only service account,
+//     pq-inventory-reader, lists resource metadata for a project, folder or
+//     organization through Cloud Asset Inventory. See cai.go, auth.go and
+//     docs/GCP.md.
+//   - Scan (v0.1, the CLI's --gcp flag): one project, read with the caller's
+//     Application Default Credentials or gcloud login through each product's
+//     own REST API.
+//
+// Every request is a GET, except two POSTs that change nothing in the
+// scanned systems: testIamPermissions (reads the caller's own permissions)
+// and IAM Credentials generateAccessToken (mints the reader's short-lived
+// token). The collector never requests private key material: it calls no
+// endpoint that returns a service account private key, parses only
+// CERTIFICATE PEM blocks, and decodes resources into structs that have no
+// field for keys, passwords or shared secrets.
 package gcp
 
 import (
@@ -48,6 +56,8 @@ type Endpoints struct {
 	IAM                string
 	CertificateManager string
 	ResourceManager    string
+	CloudAsset         string
+	IAMCredentials     string
 }
 
 // DefaultEndpoints are the public Google Cloud API hosts.
@@ -57,6 +67,8 @@ var DefaultEndpoints = Endpoints{
 	IAM:                "https://iam.googleapis.com",
 	CertificateManager: "https://certificatemanager.googleapis.com",
 	ResourceManager:    "https://cloudresourcemanager.googleapis.com",
+	CloudAsset:         "https://cloudasset.googleapis.com",
+	IAMCredentials:     "https://iamcredentials.googleapis.com",
 }
 
 func (e Endpoints) withDefaults() Endpoints {
@@ -72,6 +84,8 @@ func (e Endpoints) withDefaults() Endpoints {
 		IAM:                pick(e.IAM, DefaultEndpoints.IAM),
 		CertificateManager: pick(e.CertificateManager, DefaultEndpoints.CertificateManager),
 		ResourceManager:    pick(e.ResourceManager, DefaultEndpoints.ResourceManager),
+		CloudAsset:         pick(e.CloudAsset, DefaultEndpoints.CloudAsset),
+		IAMCredentials:     pick(e.IAMCredentials, DefaultEndpoints.IAMCredentials),
 	}
 }
 

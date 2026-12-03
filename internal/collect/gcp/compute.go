@@ -179,6 +179,7 @@ type sslPolicy struct {
 	Profile                string   `json:"profile"`
 	MinTLSVersion          string   `json:"minTlsVersion"`
 	CustomFeatures         []string `json:"customFeatures"`
+	EnabledFeatures        []string `json:"enabledFeatures"`
 	PostQuantumKeyExchange string   `json:"postQuantumKeyExchange"`
 	Region                 string   `json:"region"`
 }
