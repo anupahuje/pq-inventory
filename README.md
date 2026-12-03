@@ -13,6 +13,16 @@ You clone it or download a binary, run it on your laptop or a VM, connect your G
 5. **Gives a fix** for each finding, including server configuration lines and Google Cloud SSL policy commands.
 6. **Tracks progress** with a trend of findings that must be replaced, run after run.
 
+## How it works
+
+![How pq-inventory works: four read-only sources feed collectors that produce one list of cryptographic assets; a policy engine classifies each one, a risk step ranks it and attaches a fix, and results go to the local dashboard and to report files](docs/architecture.svg)
+
+1. **Collectors** read each source you connect, with read-only access.
+2. Everything they find becomes one **CryptoAsset list**: algorithm, key size, location and public fingerprint, never key material.
+3. The **policy engine** classifies each asset against the active profile, and each rule cites its source.
+4. **Risk and fixes** sets the risk level (Critical, High, Medium or Post-quantum ready) and attaches a fix.
+5. Results go to the **local dashboard**, which stores runs in SQLite and rescans on a schedule, or to **report files** for one-off scans and CI.
+
 ## Quick start: the dashboard
 
 New here? [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) takes you from install to a fix list in four steps.

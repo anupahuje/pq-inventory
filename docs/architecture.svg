@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1010" width="1200" height="1010" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">How pq-inventory works</title><desc id="d">Four read-only sources feed collectors that produce one list of cryptographic assets. A policy engine classifies each asset against a profile, a prioritizer sets the risk and attaches a fix, and the results go to the local dashboard and to report files.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#8a8a93" stroke-width="1.6"/></marker></defs>
+<rect width="1200" height="1010" rx="14" fill="#ffffff"/>
+<text x="60" y="48" font-size="16" fill="#52525b">Sources (connect any, all read-only)</text>
+<rect x="60" y="66" width="240" height="70" rx="10" fill="#ffffff" stroke="#d4d4d8" stroke-width="1.5"/>
+<text x="180.0" y="108.0" text-anchor="middle" font-size="20" fill="#18181b">Domains</text>
+<path d="M180.0 136 L180.0 196" fill="none" stroke="#8a8a93" stroke-width="2" marker-end="url(#a)"/>
+<rect x="340" y="66" width="240" height="70" rx="10" fill="#ffffff" stroke="#d4d4d8" stroke-width="1.5"/>
+<text x="460.0" y="108.0" text-anchor="middle" font-size="20" fill="#18181b">GitHub org or repo path</text>
+<path d="M460.0 136 L460.0 196" fill="none" stroke="#8a8a93" stroke-width="2" marker-end="url(#a)"/>
+<rect x="620" y="66" width="240" height="70" rx="10" fill="#ffffff" stroke="#d4d4d8" stroke-width="1.5"/>
+<text x="740.0" y="108.0" text-anchor="middle" font-size="20" fill="#18181b">Google Cloud</text>
+<path d="M740.0 136 L740.0 196" fill="none" stroke="#8a8a93" stroke-width="2" marker-end="url(#a)"/>
+<rect x="900" y="66" width="240" height="70" rx="10" fill="#ffffff" stroke="#d4d4d8" stroke-width="1.5"/>
+<text x="1020.0" y="108.0" text-anchor="middle" font-size="20" fill="#18181b">Import file</text>
+<path d="M1020.0 136 L1020.0 196" fill="none" stroke="#8a8a93" stroke-width="2" marker-end="url(#a)"/>
+<rect x="60" y="200" width="240" height="90" rx="10" fill="#e6f4ee" stroke="#3f8f6f" stroke-width="1.5"/>
+<text x="180.0" y="239.0" text-anchor="middle" font-size="20" font-weight="600" fill="#1f4d3a">domains</text>
+<text x="180.0" y="265.0" text-anchor="middle" font-size="15" fill="#2f6b53">TLS, SSH, IKE, certificates, OIDC</text>
+<path d="M180.0 290 L180.0 326" fill="none" stroke="#8a8a93" stroke-width="2"/>
+<rect x="340" y="200" width="240" height="90" rx="10" fill="#e6f4ee" stroke="#3f8f6f" stroke-width="1.5"/>
+<text x="460.0" y="239.0" text-anchor="middle" font-size="20" font-weight="600" fill="#1f4d3a">github / repo</text>
+<text x="460.0" y="265.0" text-anchor="middle" font-size="15" fill="#2f6b53">Code, lockfiles, workflows, keys</text>
+<path d="M460.0 290 L460.0 326" fill="none" stroke="#8a8a93" stroke-width="2"/>
+<rect x="620" y="200" width="240" height="90" rx="10" fill="#e6f4ee" stroke="#3f8f6f" stroke-width="1.5"/>
+<text x="740.0" y="239.0" text-anchor="middle" font-size="20" font-weight="600" fill="#1f4d3a">gcp</text>
+<text x="740.0" y="265.0" text-anchor="middle" font-size="15" fill="#2f6b53">Cloud Asset Inventory, read-only</text>
+<path d="M740.0 290 L740.0 326" fill="none" stroke="#8a8a93" stroke-width="2"/>
+<rect x="900" y="200" width="240" height="90" rx="10" fill="#e6f4ee" stroke="#3f8f6f" stroke-width="1.5"/>
+<text x="1020.0" y="239.0" text-anchor="middle" font-size="20" font-weight="600" fill="#1f4d3a">import</text>
+<text x="1020.0" y="265.0" text-anchor="middle" font-size="15" fill="#2f6b53">CSV or CycloneDX CBOM</text>
+<path d="M1020.0 290 L1020.0 326" fill="none" stroke="#8a8a93" stroke-width="2"/>
+<path d="M180.0 326 L1020.0 326" fill="none" stroke="#8a8a93" stroke-width="2"/>
+<path d="M600 326 L600 366" fill="none" stroke="#8a8a93" stroke-width="2" marker-end="url(#a)"/>
+<rect x="350" y="370" width="500" height="90" rx="10" fill="#ecebfd" stroke="#6f63d9" stroke-width="1.5"/>
+<text x="600.0" y="409.0" text-anchor="middle" font-size="20" font-weight="600" fill="#2f2a7a">CryptoAsset list</text>
+<text x="600.0" y="435.0" text-anchor="middle" font-size="15" fill="#4a41c4">One shared format, never key material</text>
+<path d="M600 460 L600 516" fill="none" stroke="#8a8a93" stroke-width="2" marker-end="url(#a)"/>
+<rect x="350" y="520" width="500" height="90" rx="10" fill="#ecebfd" stroke="#6f63d9" stroke-width="1.5"/>
+<text x="600.0" y="559.0" text-anchor="middle" font-size="20" font-weight="600" fill="#2f2a7a">Policy engine</text>
+<text x="600.0" y="585.0" text-anchor="middle" font-size="15" fill="#4a41c4">Classifies each asset, cites the source</text>
+<path d="M600 610 L600 666" fill="none" stroke="#8a8a93" stroke-width="2" marker-end="url(#a)"/>
+<rect x="350" y="670" width="500" height="90" rx="10" fill="#ecebfd" stroke="#6f63d9" stroke-width="1.5"/>
+<text x="600.0" y="709.0" text-anchor="middle" font-size="20" font-weight="600" fill="#2f2a7a">Risk and fixes</text>
+<text x="600.0" y="735.0" text-anchor="middle" font-size="15" fill="#4a41c4">Sets the risk level, attaches the fix</text>
+<rect x="60" y="530" width="210" height="70" rx="10" fill="#ffffff" stroke="#c4c4cc" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="165.0" y="572.0" text-anchor="middle" font-size="20" fill="#3f3f46">Profile YAML</text>
+<path d="M270 565 L346 565" fill="none" stroke="#8a8a93" stroke-width="2" marker-end="url(#a)"/>
+<rect x="60" y="680" width="210" height="70" rx="10" fill="#ffffff" stroke="#c4c4cc" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="165.0" y="722.0" text-anchor="middle" font-size="20" fill="#3f3f46">Fix recipes</text>
+<path d="M270 715 L346 715" fill="none" stroke="#8a8a93" stroke-width="2" marker-end="url(#a)"/>
+<path d="M600 760 L600 800" fill="none" stroke="#8a8a93" stroke-width="2"/>
+<path d="M310 800 L890 800" fill="none" stroke="#8a8a93" stroke-width="2"/>
+<path d="M310 800 L310 836" fill="none" stroke="#8a8a93" stroke-width="2" marker-end="url(#a)"/>
+<path d="M890 800 L890 836" fill="none" stroke="#8a8a93" stroke-width="2" marker-end="url(#a)"/>
+<rect x="60" y="840" width="500" height="100" rx="10" fill="#fff7e6" stroke="#c98a1b" stroke-width="1.5"/>
+<text x="310.0" y="884.0" text-anchor="middle" font-size="20" font-weight="600" fill="#6b4708">Local dashboard  (pq-inventory serve)</text>
+<text x="310.0" y="910.0" text-anchor="middle" font-size="15" fill="#8a5a0a">SQLite store on your machine, scheduled rescans</text>
+<rect x="640" y="840" width="500" height="100" rx="10" fill="#fff7e6" stroke="#c98a1b" stroke-width="1.5"/>
+<text x="890.0" y="884.0" text-anchor="middle" font-size="20" font-weight="600" fill="#6b4708">Reports and CI  (pq-inventory scan)</text>
+<text x="890.0" y="910.0" text-anchor="middle" font-size="15" fill="#8a5a0a">Markdown, JSON, HTML, SARIF, CBOM, exit code</text>
+<text x="600" y="980" text-anchor="middle" font-size="15" fill="#52525b">Everything runs on your machine. Nothing is sent anywhere except the probes and API calls you configure.</text>
+</svg>
