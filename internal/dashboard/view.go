@@ -424,12 +424,12 @@ func viewsOf(fs []policy.Finding) []findingView {
 // ---- filters ----
 
 type filter struct {
-	System, Factor, Risk, FixedBy, Status, Source, Exposure, Basis, Q string
+	System, Factor, Risk, FixedBy, Status, Source, Exposure, Basis, Rule, Q string
 }
 
 func filterFrom(q url.Values) filter {
 	g := func(k string) string { return strings.TrimSpace(q.Get(k)) }
-	return filter{System: g("system"), Factor: g("factor"), Risk: g("risk"), FixedBy: g("fixed_by"), Status: g("status"),
+	return filter{System: g("system"), Factor: g("factor"), Risk: g("risk"), FixedBy: g("fixed_by"), Rule: g("rule"), Status: g("status"),
 		Source: g("source"), Exposure: g("exposure"), Basis: g("basis"), Q: g("q")}
 }
 
@@ -446,6 +446,9 @@ func (f filter) match(v findingView) bool {
 		return false
 	}
 	if f.FixedBy != "" && v.FixedBy != f.FixedBy {
+		return false
+	}
+	if f.Rule != "" && v.C.RuleID != f.Rule {
 		return false
 	}
 	switch f.Status {
@@ -524,7 +527,7 @@ func selects(f filter, all []findingView) []selectView {
 			{Value: "unknown", Label: "Needs a manual check"}, {Value: "pq-ready", Label: "Quantum-safe"}}),
 		sel("source", "Source", f.Source, sources),
 		sel("exposure", "Exposure", f.Exposure, []opt{{Value: "internet", Label: "Internet"}, {Value: "internal", Label: "Internal"}, {Value: "unknown", Label: "Unknown"}}),
-		sel("basis", "Basis", f.Basis, []opt{{Value: "guidance", Label: "Guidance"}, {Value: "inference", Label: "Inference (status or reason)"}}),
+		sel("basis", "Basis (guidance or inference)", f.Basis, []opt{{Value: "guidance", Label: "Guidance"}, {Value: "inference", Label: "Inference (status or reason)"}}),
 	}
 }
 
@@ -984,4 +987,77 @@ func buildTLS(r *report.Report) tlsView {
 	t.Total = len(t.Rows)
 	t.AllTLS13 = t.Total > 0 && t.TLS13 == t.Total
 	return t
+}
+
+// ---- policies ----
+
+type ruleView struct {
+	ID, Matches                     string
+	StatusLabel, StatusState, Basis string
+	Source, Note                    string
+	Rationale, RationaleBasis       string
+	RationaleSource                 string
+	Count                           int
+}
+
+type policiesView struct {
+	Name, Title, Description string
+	Version                  int
+	Rules                    []ruleView
+	Others                   []policy.Profile
+	Unmatched                int
+}
+
+func describeMatch(m policy.Match) string {
+	var parts []string
+	if len(m.Algorithm) > 0 {
+		parts = append(parts, strings.Join(m.Algorithm, ", "))
+	}
+	if len(m.Family) > 0 {
+		parts = append(parts, "any "+strings.Join(m.Family, " or ")+" algorithm")
+	}
+	switch {
+	case m.MinBits > 0 && m.MaxBits > 0:
+		parts = append(parts, fmt.Sprintf("%d to %d bits", m.MinBits, m.MaxBits))
+	case m.MinBits > 0:
+		parts = append(parts, fmt.Sprintf("%d bits or more", m.MinBits))
+	case m.MaxBits > 0:
+		parts = append(parts, fmt.Sprintf("up to %d bits", m.MaxBits))
+	}
+	if len(m.Usage) > 0 {
+		parts = append(parts, "used for "+strings.ReplaceAll(strings.Join(m.Usage, ", "), "-", " "))
+	}
+	if len(parts) == 0 {
+		return "anything"
+	}
+	return strings.Join(parts, "; ")
+}
+
+func buildPolicies(p *policy.Profile, r *report.Report) policiesView {
+	v := policiesView{Name: p.Name, Title: p.Title, Description: p.Description, Version: p.Version}
+	count := map[string]int{}
+	if r != nil {
+		for _, f := range r.Findings {
+			if f.Classification.RuleID == "" {
+				v.Unmatched++
+			}
+			count[f.Classification.RuleID]++
+		}
+	}
+	for _, ru := range p.Rules {
+		v.Rules = append(v.Rules, ruleView{ID: ru.ID, Matches: describeMatch(ru.Match),
+			StatusLabel: statusLabel(ru.Status), StatusState: statusState(ru.Status), Basis: string(ru.Basis),
+			Source: ru.Source, Note: strings.TrimSpace(ru.Note), Rationale: strings.TrimSpace(ru.Rationale),
+			RationaleBasis: string(ru.RationaleBasis), RationaleSource: ru.RationaleSource, Count: count[ru.ID]})
+	}
+	for _, n := range policy.BuiltinNames() {
+		if n == p.Name {
+			continue
+		}
+		if o, err := policy.Load(n); err == nil {
+			o.Rules = nil
+			v.Others = append(v.Others, *o)
+		}
+	}
+	return v
 }

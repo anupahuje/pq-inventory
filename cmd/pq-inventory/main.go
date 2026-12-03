@@ -153,7 +153,7 @@ func parseScan(args []string, stderr io.Writer) (*scanOpts, error) {
 		cfg.JWKS = &f
 	}
 	if cfg.Profile == "" {
-		cfg.Profile = "interim-2026-12"
+		cfg.Profile = policy.DefaultProfile
 	}
 	if cfg.Output == "" {
 		cfg.Output = "pq-report"

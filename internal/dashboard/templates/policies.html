@@ -1,0 +1,27 @@
+{{define "content"}}{{with .D}}
+{{template "header" dict "Label" "Policies" "Title" "Why each finding gets its verdict" "Sub" "The rules of the active profile, in the order they are checked. The first rule that matches a finding decides its quantum safety. Every rule cites its source and says whether it rests on published guidance or on inference."}}
+
+<div class="card mb-4"><div class="card-body"><dl class="kv">
+  <dt>Active profile</dt><dd><span class="mono">{{.Name}}</span> v{{.Version}} · {{.Title}}</dd>
+  {{if .Description}}<dt>About</dt><dd>{{.Description}}</dd>{{end}}
+  <dt>Guidance</dt><dd>{{template "basisbadge" "guidance"}} <span class="muted">a published source says so</span></dd>
+  <dt>Inference</dt><dd>{{template "basisbadge" "inference"}} <span class="muted">an expert's reading, not an official statement or a confirmed break</span></dd>
+</dl></div></div>
+
+{{template "section" dict "N" "01" "T" "Rules"}}
+<div class="stack gap-3">{{range .Rules}}
+<div class="card" id="rule-{{.ID}}"><div class="card-head"><div class="flex items-center gap-3 wrap"><span class="mono strong">{{.ID}}</span>{{template "status" .}}{{template "basisbadge" .Basis}}</div>
+  {{if .Count}}<a class="link small" href="/findings?rule={{.ID}}">{{.Count}} {{plural .Count "finding" "findings"}}</a>{{else}}<span class="muted small">no findings</span>{{end}}</div>
+  <div class="card-body"><dl class="kv">
+    <dt>Applies to</dt><dd>{{.Matches}}</dd>
+    <dt>Source</dt><dd class="anywhere">{{linkify .Source}}</dd>
+    {{if .Note}}<dt>Note</dt><dd>{{.Note}}</dd>{{end}}
+    {{if .Rationale}}<dt>Why</dt><dd>{{.Rationale}} {{template "basisbadge" .RationaleBasis}}{{if .RationaleSource}}<div class="muted small mt-1 anywhere">Source: {{linkify .RationaleSource}}</div>{{end}}</dd>{{end}}
+  </dl></div>
+</div>{{end}}</div>
+{{if .Unmatched}}<p class="muted small mt-3">{{.Unmatched}} {{plural .Unmatched "finding matches" "findings match"}} no rule and {{plural .Unmatched "is" "are"}} marked "Needs a manual check".</p>{{end}}
+
+{{if .Others}}{{template "section" dict "N" "02" "T" "Other profiles"}}
+<div class="rows">{{range .Others}}<div class="row row-wide"><div class="mono">{{.Name}}</div><div><div class="row-title">{{.Title}}</div><div class="row-meta">{{.Description}}</div></div><div></div></div>{{end}}</div>
+<p class="muted small mt-2">Choose a profile with <span class="mono">pq-inventory serve --profile NAME</span>.</p>{{end}}
+{{end}}{{end}}

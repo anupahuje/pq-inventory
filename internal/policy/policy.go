@@ -73,6 +73,9 @@ type Profile struct {
 	Rules       []Rule `yaml:"rules" json:"rules"`
 }
 
+// DefaultProfile is the profile used when none is configured.
+const DefaultProfile = "interim-2026-12"
+
 // BuiltinNames lists the embedded profiles.
 func BuiltinNames() []string {
 	entries, _ := fs.Glob(profiles.FS, "*.yaml")

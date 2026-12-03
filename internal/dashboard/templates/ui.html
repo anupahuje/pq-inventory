@@ -11,6 +11,9 @@
 {{/* Basis: solid outline = published guidance, dashed = inference. The word is always printed. */}}
 {{define "basisbadge"}}{{if eq . "guidance"}}<span class="badge conf-solid" title="Rests on published guidance">guidance</span>{{else if eq . "inference"}}<span class="badge conf-dashed" title="Rests on inference, not on published guidance">inference</span>{{else}}<span class="badge conf-dotted" title="No rule in the profile matches">no rule</span>{{end}}{{end}}
 
+{{/* The rule behind a finding's verdict, linked to the Policies page. Dashed when any part rests on inference. */}}
+{{define "rulelink"}}{{if .C.RuleID}}<a class="link nowrap" href="/policies#rule-{{.C.RuleID}}" title="{{if .AnyInference}}Rests partly on inference{{else}}Rests on published guidance{{end}}">{{.C.RuleID}}</a>{{if .AnyInference}} <span class="badge conf-dashed">inference</span>{{end}}{{else}}<span class="muted">no rule</span>{{end}}{{end}}
+
 {{define "basis"}}{{template "basisbadge" .Basis}}{{if .ReasonInferred}} <span class="badge conf-dashed" title="The status rests on guidance. The commonly given reason for it is an inference.">reason: inference</span>{{end}}{{end}}
 
 {{define "factors"}}{{if .}}<span class="chips">{{range .}}<span class="chip{{if .Inferred}} inferred{{end}}"><span>{{factorLabel .Name}}</span><span class="chip-src">{{.Source}}</span>{{if .Inferred}}<span class="chip-inf">inferred</span>{{end}}</span>{{end}}</span>{{end}}{{end}}
@@ -30,7 +33,7 @@
     <div class="row-meta"><span class="mono">{{.F.Algorithm}}</span> · <span class="mono">{{.F.Location}}</span> · {{.F.SystemLabel}}</div>
     {{template "factors" .F.Factors}}
   </div>
-  <div class="row-end">{{template "fixedby" .F}}{{template "status" .F}}{{template "basis" .F}}<span aria-hidden="true">→</span></div>
+  <div class="row-end">{{template "fixedby" .F}}{{template "status" .F}}{{if .F.AnyInference}}<span class="badge conf-dashed" title="Rests partly on inference">inference</span>{{end}}<span aria-hidden="true">→</span></div>
 </a>{{end}}
 
 {{define "tiles"}}<div class="cells cells-5">{{range .Tiers}}
@@ -93,7 +96,7 @@
   <dt>Quantum safety</dt><dd>{{template "status" .}}</dd>
   <dt>Status rests on</dt><dd>{{template "basisbadge" .Basis}}{{if eq .Basis "inference"}} <span class="muted">This status is an inference, not published guidance.</span>{{end}}</dd>
   {{if .C.Source}}<dt>Citation</dt><dd>{{.C.Source}}</dd>{{end}}
-  {{if .C.RuleID}}<dt>Rule</dt><dd class="mono">{{.C.RuleID}}</dd>{{end}}
+  {{if .C.RuleID}}<dt>Rule</dt><dd><span class="mono">{{.C.RuleID}}</span> <span class="muted">· listed with its source on the Policies page</span></dd>{{end}}
   {{if .C.Note}}<dt>Note</dt><dd>{{.C.Note}}</dd>{{end}}
 </dl></div></div>
 {{if .C.Rationale}}<div class="callout mt-3{{if eq (printf "%s" .C.RationaleBasis) "inference"}} callout-dashed{{end}}">

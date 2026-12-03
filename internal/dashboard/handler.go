@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/mvdmanish4/pq-inventory/internal/policy"
 	importtemplates "github.com/mvdmanish4/pq-inventory/templates"
 	"html/template"
 	"io"
@@ -82,7 +83,7 @@ func linkify(s string) template.HTML {
 func mustTemplates() map[string]*template.Template {
 	base := template.Must(template.New("base").Funcs(funcs).ParseFS(assets, "templates/base.html", "templates/ui.html"))
 	out := map[string]*template.Template{}
-	for _, p := range []string{"overview", "findings", "finding", "products", "changes", "connections", "tls", "error"} {
+	for _, p := range []string{"overview", "findings", "finding", "products", "changes", "policies", "connections", "tls", "error"} {
 		t := template.Must(base.Clone())
 		out[p] = template.Must(t.ParseFS(assets, "templates/"+p+".html"))
 	}
@@ -128,6 +129,7 @@ func Handler(b Backend, o Options) http.Handler {
 	mux.HandleFunc("GET /tls", s.tls)
 	mux.HandleFunc("GET /products", s.products)
 	mux.HandleFunc("GET /changes", s.changes)
+	mux.HandleFunc("GET /policies", s.policies)
 	mux.HandleFunc("GET /connections", s.connections)
 	mux.HandleFunc("GET /api/report", s.apiReport)
 	mux.HandleFunc("GET /static/", s.serveStatic)
@@ -317,6 +319,27 @@ func (s *server) products(w http.ResponseWriter, r *http.Request) {
 	}
 	p.D = d
 	s.render(w, r, http.StatusOK, "products", p)
+}
+
+// policies lists the rules of the profile the latest run used, so every
+// finding's verdict can be traced to its source.
+func (s *server) policies(w http.ResponseWriter, r *http.Request) {
+	rep, ok := s.current(w, r)
+	if !ok {
+		return
+	}
+	name := policy.DefaultProfile
+	if rep != nil && rep.Profile.Name != "" {
+		name = rep.Profile.Name
+	}
+	p := s.base("Policies", "policies", rep)
+	prof, err := policy.Load(name)
+	if err != nil {
+		s.fail(w, r, http.StatusInternalServerError, "Could not load the policy profile", err.Error())
+		return
+	}
+	p.D = buildPolicies(prof, rep)
+	s.render(w, r, http.StatusOK, "policies", p)
 }
 
 func (s *server) changes(w http.ResponseWriter, r *http.Request) {

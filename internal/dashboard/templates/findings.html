@@ -10,14 +10,14 @@
 </form>
 <p class="muted small mb-3">{{if .Active}}{{.Matched}} of {{.Total}} findings match.{{else}}{{.Total}} findings.{{end}}{{if .Truncated}} Showing the first {{.Shown}}: narrow the filters to see the rest.{{end}}</p>
 {{if .Rows}}
-<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Risk</th><th>Finding</th><th>System</th><th>Who fixes it</th><th>Quantum safety</th><th>Basis</th><th>Factors</th><th>Exposure</th></tr></thead><tbody>
+<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Risk</th><th>Finding</th><th>System</th><th>Who fixes it</th><th>Quantum safety</th><th>Why</th><th>Factors</th><th>Exposure</th></tr></thead><tbody>
 {{range .Rows}}<tr>
   <td>{{template "tier" .}}</td>
   <td class="wide"><a class="t-title" href="{{.URL}}">{{.Title}}</a><div class="sub mono">{{.Algorithm}}{{if .Size}} · {{.Size}}{{end}} · {{.Location}}</div></td>
   <td class="nowrap">{{.SystemLabel}}</td>
   <td class="nowrap">{{if eq .FixedBy "provider"}}<span title="{{.Provider}} controls this">Provider</span><div class="sub">{{.Provider}}</div>{{else}}You{{end}}</td>
   <td>{{template "status" .}}</td>
-  <td><div class="stack gap-1 items-start">{{template "basis" .}}</div></td>
+  <td>{{template "rulelink" .}}</td>
   <td>{{if .Factors}}{{template "factors-compact" .Factors}}{{else}}<span class="muted">none</span>{{end}}</td>
   <td class="nowrap">{{.Exposure}}<div class="sub">via {{.Source}}</div></td>
 </tr>{{end}}

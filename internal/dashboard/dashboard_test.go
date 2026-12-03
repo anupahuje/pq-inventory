@@ -95,7 +95,7 @@ func TestPagesRender(t *testing.T) {
 			"Prefer hybrid post-quantum key exchange", "inferred: handles customer records", `class="chip inferred"`, "label criticality=high", "load balancer lb-example-1",
 			"<polyline", "11 → 6", "example-org", "Last run failed", "Scanning", "Never run", "National Security Systems")
 		// tier 2 section holds the inference-basis finding
-		mustContain(t, body, `title="Rests on inference, not on published guidance">inference</span>`, "reason: inference")
+		mustContain(t, body, `title="Rests partly on inference">inference</span>`)
 		if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || strings.Contains(csp, "unsafe-inline") {
 			t.Errorf("weak CSP: %q", csp)
 		}
@@ -104,7 +104,7 @@ func TestPagesRender(t *testing.T) {
 	t.Run("findings", func(t *testing.T) {
 		_, body := get(t, h, "/findings")
 		mustContain(t, body, "9 findings.", "Critical", "High", "Medium", "Post-quantum ready", "Weak even today", "Breaks with a quantum computer", "Fine for now", "Needs a manual check", "Quantum-safe", "Quantum safety",
-			">guidance</span>", ">inference</span>", ">no rule</span>", `name="system"`, `name="factor"`, `name="risk"`, `name="status"`, `name="source"`, `name="exposure"`, `name="basis"`, `name="q"`)
+			">inference</span>", `href="/policies#rule-rule-at-risk"`, "<th>Why</th>", `name="system"`, `name="factor"`, `name="risk"`, `name="status"`, `name="source"`, `name="exposure"`, `name="basis"`, `name="q"`)
 		for _, f := range fs {
 			mustContain(t, body, "/findings/"+f.Asset.ID)
 		}
@@ -543,4 +543,17 @@ func TestWhoFixesIt(t *testing.T) {
 	mustContain(t, body, "you can fix", "provider</a>", "fixed_by=provider", "Provider: Example Host")
 	_, body = get(t, h, "/findings/"+url.PathEscape(a.ID))
 	mustContain(t, body, "Who fixes it", "You cannot change this yourself")
+}
+
+func TestPolicies(t *testing.T) {
+	h := Handler(newFake(), Options{})
+	w, body := get(t, h, "/policies")
+	if w.Code != 200 {
+		t.Fatalf("status %d", w.Code)
+	}
+	mustContain(t, body, "Why each finding gets its verdict", `id="rule-ecc-not-approved"`, "Breaks with a quantum computer",
+		">guidance</span>", ">inference</span>", "Filippo Valsorda", `href="https://media.defense.gov/`, "Other profiles", "cnsa-2.0", `href="/policies"`)
+	mustNotContain(t, body, `href="/changes"`)
+	_, body = get(t, h, "/findings?rule=rule-legacy")
+	mustContain(t, body, "findings match.")
 }
