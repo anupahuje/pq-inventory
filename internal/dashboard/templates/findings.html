@@ -14,7 +14,7 @@
 {{range .Rows}}<tr>
   <td class="risk-cell">{{template "tier" .}}{{if .Factors}}<div class="mt-1">{{template "factors-compact" .Factors}}</div>{{end}}</td>
   <td class="wide"><a class="t-title" href="{{.URL}}">{{.Title}}</a><div class="sub mono">{{.Algorithm}}{{if .Size}} · {{.Size}}{{end}} · {{.Location}}</div></td>
-  <td>{{template "rulelink" .}}</td>
+  <td class="why">{{template "rulelink" .}}</td>
   <td class="nowrap">{{.SystemLabel}}</td>
   <td>{{template "status" .}}</td>
   <td class="nowrap">{{if eq .FixedBy "provider"}}<span title="{{.Provider}} controls this">Provider</span><div class="sub">{{.Provider}}</div>{{else}}You{{end}}</td>

@@ -313,3 +313,4 @@ a.row:hover { background: color-mix(in srgb, var(--muted) 55%, transparent); }
 .start-n { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--input); border-radius: 2px; font-family: var(--font-mono); font-size: 12px; color: var(--foreground); }
 .start .done .start-n { background: var(--ok); border-color: var(--ok); color: var(--background); }
 .center-x { justify-content: center; }
+.tbl td.why { min-width: 200px; }
