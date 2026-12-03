@@ -417,8 +417,8 @@ func TestWriteHTMLSelfContained(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := buf.String()
-	mustContain(t, out, "<!doctype html>", "Cryptography risk", "Critical", "By system type", "Every place public-key cryptography is used", "Products that carry the cryptography",
-		"Move TLS services to TLS 1.3", "legacy-appliance.example.com:443", "data:font/woff2;base64,", "data-client-filters", "<details class=\"acc\"", "How to fix it",
+	mustContain(t, out, "<!doctype html>", "Cryptography risk", "Critical", "By system type", "Most urgent first.", "Ask each vendor for a post-quantum date.",
+		"Move to TLS 1.3", "legacy-appliance.example.com:443", "data:font/woff2;base64,", "data-client-filters", "<details class=\"acc\"", "How to fix it",
 		"This explanation is an inference", ">inference</span>", ">guidance</span>", "strongSwan", "National Security Systems", "default-src 'none'")
 	if n := strings.Count(out, "data-finding"); n < 9 {
 		t.Errorf("%d findings rendered", n)
@@ -550,7 +550,7 @@ func TestPolicies(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("status %d", w.Code)
 	}
-	mustContain(t, body, "Why each finding gets its verdict", `id="rule-ecc-not-approved"`, "Replace: a quantum computer breaks it",
+	mustContain(t, body, "The first matching rule decides.", `id="rule-ecc-not-approved"`, "Replace: a quantum computer breaks it",
 		">guidance</span>", ">inference</span>", "Filippo Valsorda", `href="https://media.defense.gov/`, "Other profiles", "cnsa-2.0", `href="/policies"`)
 	mustNotContain(t, body, `href="/changes"`)
 	_, body = get(t, h, "/findings?rule=rule-legacy")

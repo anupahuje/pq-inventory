@@ -1,6 +1,6 @@
 {{define "csrf"}}<input type="hidden" name="csrf" value="{{.}}">{{end}}
 {{define "content"}}
-{{template "header" dict "Label" "Connections" "Title" "Sources" "Sub" "Each connection reads one source with read-only access. Secrets are stored in the operating system keychain or a private file, never shown here."}}
+{{template "header" dict "Label" "Connections" "Title" "Connections" "Sub" "Read-only. Secrets stay on this machine."}}
 {{if .Flash}}<div class="callout callout-ok mb-4" role="status">{{.Flash}}</div>{{end}}
 {{if .Err}}<div class="callout callout-bad mb-4" role="alert">{{.Err}}</div>{{end}}
 

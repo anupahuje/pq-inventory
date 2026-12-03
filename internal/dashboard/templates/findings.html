@@ -1,5 +1,5 @@
 {{define "content"}}{{with .D}}
-{{template "header" dict "Label" "Findings" "Title" "Every place public-key cryptography is used" "Sub" "Ranked by what to fix first: algorithms your profile does not approve, then internet-facing, long-lived data, mission-critical and widely depended-on systems. The address bar holds the filters, so a filtered view can be shared as a link."}}
+{{template "header" dict "Label" "Findings" "Title" "Findings" "Sub" "Most urgent first."}}
 {{if .Empty}}<div class="empty"><div class="empty-title">Nothing has run yet</div><a class="link" href="/connections">Add a connection</a> and scan.</div>
 {{else}}
 <form class="filters" method="get" action="/findings" data-autosubmit>

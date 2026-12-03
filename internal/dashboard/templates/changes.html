@@ -1,5 +1,5 @@
 {{define "content"}}{{with .D}}
-{{template "header" dict "Label" "Changes" "Title" "What changed between runs" "Sub" "New findings, findings whose status or details changed, and findings that are gone."}}
+{{template "header" dict "Label" "Changes" "Title" "Changes" "Sub" "Since the last run."}}
 <nav class="tabs" aria-label="Kind">
   <a class="tab{{if not .Kind}} on{{end}}" href="/changes">All<span class="mono">{{.All}}</span></a>
   <a class="tab{{if eq .Kind "new"}} on{{end}}" href="/changes?kind=new">New<span class="mono">{{index .Counts "new"}}</span></a>

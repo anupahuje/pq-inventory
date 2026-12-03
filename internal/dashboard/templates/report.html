@@ -41,10 +41,10 @@
 {{if .O.High}}<div class="rows">{{range .O.High}}{{template "frow" dict "F" . "Href" (printf "#f-%s" .ID)}}{{end}}</div>
 {{else}}<div class="empty"><div class="empty-title">Nothing high</div>Every finding that is not approved is already critical.</div>{{end}}
 
-{{if .T.Total}}<div class="page-head mt-8" id="tls"><div class="label">TLS 1.3 readiness</div><h1 class="page-title">Move TLS services to TLS 1.3</h1><p class="page-sub">The target for every TLS service: TLS 1.3 with hybrid post-quantum key exchange, weaker elliptic curves and deprecated DH groups removed, and TLS 1.2 with CNSA 1.0 suites only where TLS 1.3 is not possible.</p></div>
+{{if .T.Total}}<div class="page-head mt-8" id="tls"><div class="label">TLS 1.3 readiness</div><h1 class="page-title">Move to TLS 1.3</h1><p class="page-sub">With post-quantum key exchange.</p></div>
 {{template "tls-body" dict "T" .T "Static" true}}{{end}}
 
-<div class="page-head mt-8" id="findings"><div class="label">Findings</div><h1 class="page-title">Every place public-key cryptography is used</h1><p class="page-sub">Ranked by what to fix first: algorithms your profile does not approve, then internet-facing, long-lived data, mission-critical and widely depended-on systems. Open a finding for evidence, classification and the fix.</p></div>
+<div class="page-head mt-8" id="findings"><div class="label">Findings</div><h1 class="page-title">Findings</h1><p class="page-sub">Most urgent first.</p></div>
 <form class="filters js-only" data-client-filters>
   {{range .Selects}}<label class="field"><span class="label">{{.Label}}</span><select class="select" name="{{.Name}}">{{range .Options}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>{{end}}
   <label class="field"><span class="label">Search</span><input class="input" type="search" name="q" placeholder="location, algorithm, product"></label>
@@ -56,7 +56,7 @@
   <div class="acc-body">{{template "factors" .Factors}}{{template "finding-detail" .}}</div>
 </details>{{else}}<div class="empty"><div class="empty-title">No findings</div>The scan found no public-key cryptography in the inputs it was given.</div>{{end}}
 
-<div class="page-head mt-8" id="products"><div class="label">Products</div><h1 class="page-title">Products that carry the cryptography</h1><p class="page-sub">Which products and versions use public-key cryptography, worst status first, so vendors can be asked for a date.</p></div>
+<div class="page-head mt-8" id="products"><div class="label">Products</div><h1 class="page-title">Products</h1><p class="page-sub">Ask each vendor for a post-quantum date.</p></div>
 {{if .Products}}{{template "products-table" dict "Rows" .Products "Static" true}}{{else}}<div class="empty"><div class="empty-title">No product was identified</div>Collectors record a product when they can observe one.</div>{{end}}
 {{if .Without}}<p class="muted small mt-2">{{.Without}} {{plural .Without "finding has" "findings have"}} no product recorded.</p>{{end}}
 

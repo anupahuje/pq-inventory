@@ -1,6 +1,6 @@
 {{define "content"}}{{with .D}}
 {{if .Empty}}
-{{template "header" dict "Label" "Overview" "Title" "No inventory yet" "Sub" "Connect a source or import a file. The first run fills this page with a ranked list of where public-key cryptography is used and what to fix first."}}
+{{template "header" dict "Label" "Overview" "Title" "No inventory yet" "Sub" "Connect a source to start."}}
 <div class="empty"><div class="empty-title">Nothing has run yet</div>Add a connection, then choose Scan now.<div class="mt-4 flex gap-3 wrap center-x"><a class="btn btn-primary" href="/start">Getting started</a><a class="btn" href="/connections">Open connections</a></div></div>
 {{else}}
 {{template "header" dict "Label" "Overview" "Title" "Cryptography risk"}}

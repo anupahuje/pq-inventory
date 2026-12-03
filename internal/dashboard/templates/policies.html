@@ -1,5 +1,5 @@
 {{define "content"}}{{with .D}}
-{{template "header" dict "Label" "Policies" "Title" "Why each finding gets its verdict" "Sub" "The rules of the active profile, in the order they are checked. The first rule that matches a finding decides its quantum safety. Every rule cites its source and says whether it rests on published guidance or on inference."}}
+{{template "header" dict "Label" "Policies" "Title" "Policies" "Sub" "The first matching rule decides."}}
 
 <div class="card mb-4"><div class="card-body"><dl class="kv">
   <dt>Active profile</dt><dd><span class="mono">{{.Name}}</span> v{{.Version}} · {{.Title}}</dd>
