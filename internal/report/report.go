@@ -48,6 +48,9 @@ type Report struct {
 	Summary       Summary           `json:"summary"`
 	Findings      []policy.Finding  `json:"findings"`
 	Notes         []external.Note   `json:"notes,omitempty"`
+	// TLS judges each TLS server and load balancer against NSA PP-26-4956
+	// action 2 (TLS 1.3 with approved crypto profiles).
+	TLS []TLSEndpoint `json:"tls,omitempty"`
 }
 
 // Build assembles a report and scrubs anything that looks like secret
@@ -59,6 +62,7 @@ func Build(version string, p *policy.Profile, inputs map[string]string, findings
 		Applicability: Applicability, Inputs: inputs, Findings: findings, Notes: notes,
 	}
 	r.Summary = summarize(findings)
+	r.TLS = BuildTLS(findings)
 	Scrub(r)
 	return r
 }

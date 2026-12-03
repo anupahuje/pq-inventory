@@ -84,6 +84,7 @@ func WriteMarkdown(w io.Writer, r *Report) error {
 		}
 	}
 
+	writeTLSSection(&b, r)
 	writeMitigation(&b, r)
 
 	p("## Full inventory\n\n")
@@ -169,6 +170,24 @@ func writeMitigation(b *strings.Builder, r *Report) {
 		}
 	}
 	b.WriteString("## Mitigation plan\n\n")
+	var tlsRows []TLSEndpoint
+	for _, e := range r.TLS {
+		if e.Verdict == VerdictMitigationPlan || e.Verdict == VerdictTLS12CNSA {
+			tlsRows = append(tlsRows, e)
+		}
+	}
+	if len(tlsRows) > 0 {
+		b.WriteString("TLS services that cannot move to TLS 1.3 as observed (NSA PP-26-4956 action 2 says to record them here).\n\n")
+		b.WriteString("| Endpoint | Kind | Product | Highest version | Status | Reason and next step |\n|---|---|---|---|---|---|\n")
+		for _, e := range tlsRows {
+			hv := "TLS 1.2"
+			if !e.TLS12 {
+				hv = "below TLS 1.2"
+			}
+			fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s |\n", cell(code(e.Endpoint)), e.Kind, cell(e.Product), hv, e.Verdict, cell(e.VerdictText))
+		}
+		b.WriteString("\n")
+	}
 	if len(rows) == 0 {
 		b.WriteString("Nothing found that you cannot fix yourself. Add items here by hand if a fix above is blocked.\n\n")
 		return
@@ -188,4 +207,45 @@ func writeMitigation(b *strings.Builder, r *Report) {
 		fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s |\n", cell(prod), cell(code(a.Location)), a.Algorithm, crit, cell(a.Owner), cell(f.Fix.Title))
 	}
 	b.WriteString("\n")
+}
+
+func writeTLSSection(b *strings.Builder, r *Report) {
+	if len(r.TLS) == 0 {
+		return
+	}
+	n := map[string]int{}
+	for _, e := range r.TLS {
+		n[e.Verdict]++
+	}
+	b.WriteString("## TLS 1.3 readiness\n\n")
+	fmt.Fprintf(b, "Each TLS server and load balancer against NSA PP-26-4956 action 2: TLS 1.3, hybrid post-quantum key exchange per RFC 10024 where available, weaker curves and deprecated DH groups removed, and TLS 1.2 per CNSA 1.0 (RFC 9151) only where TLS 1.3 is not possible. %d ready, %d need changes, %d on TLS 1.2 per CNSA 1.0, %d for the mitigation plan.\n\n",
+		n[VerdictReady], n[VerdictUpgrade], n[VerdictTLS12CNSA], n[VerdictMitigationPlan])
+	b.WriteString("| Endpoint | Kind | Exposure | TLS 1.3 | TLS 1.2 | Legacy | Post-quantum | Weaker groups | TLS 1.2 CNSA 1.0 | Verdict |\n|---|---|---|---|---|---|---|---|---|---|\n")
+	yn := func(v bool) string {
+		if v {
+			return "yes"
+		}
+		return "no"
+	}
+	for _, e := range r.TLS {
+		cnsa := "n/a"
+		if e.CNSA1TLS12 != nil {
+			cnsa = yn(*e.CNSA1TLS12)
+		}
+		fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", cell(code(e.Endpoint)), e.Kind, e.Exposure, yn(e.TLS13), yn(e.TLS12), yn(e.Legacy), e.PQ, cell(strings.Join(e.WeakGroups, ", ")), cnsa, e.Verdict)
+	}
+	b.WriteString("\n")
+	for _, e := range r.TLS {
+		if len(e.Steps) == 0 {
+			continue
+		}
+		fmt.Fprintf(b, "### %s\n\n%s\n\n", code(e.Endpoint), e.VerdictText)
+		if e.Policy != "" {
+			fmt.Fprintf(b, "Configured: %s\n\n", e.Policy)
+		}
+		for i, s := range e.Steps {
+			fmt.Fprintf(b, "%d. %s\n", i+1, s)
+		}
+		fmt.Fprintf(b, "\nValidate: %s\n\n", e.Validate)
+	}
 }
