@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	importtemplates "github.com/mvdmanish4/pq-inventory/templates"
 	"html/template"
 	"io"
 	"io/fs"
@@ -130,6 +131,7 @@ func Handler(b Backend, o Options) http.Handler {
 	mux.HandleFunc("GET /connections", s.connections)
 	mux.HandleFunc("GET /api/report", s.apiReport)
 	mux.HandleFunc("GET /static/", s.serveStatic)
+	mux.HandleFunc("GET /templates/{name}", s.importTemplate)
 	mux.HandleFunc("POST /connections/new", s.post(s.connect))
 	mux.HandleFunc("POST /connections/import", s.post(s.importFile))
 	mux.HandleFunc("POST /connections/scan", s.post(s.scan))
@@ -530,15 +532,15 @@ func (s *server) disconnect(w http.ResponseWriter, r *http.Request) {
 func (s *server) importFile(w http.ResponseWriter, r *http.Request) {
 	f, hdr, err := r.FormFile("file")
 	if err != nil {
-		s.connectionsPage(w, r, http.StatusBadRequest, "", "Choose a YAML or CSV file to import.", "", nil)
+		s.connectionsPage(w, r, http.StatusBadRequest, "", "Choose a CSV, YAML or CycloneDX JSON file to import.", "", nil)
 		return
 	}
 	defer f.Close()
 	name := path.Base(strings.ReplaceAll(hdr.Filename, "\\", "/"))
 	switch strings.ToLower(path.Ext(name)) {
-	case ".yaml", ".yml", ".csv":
+	case ".yaml", ".yml", ".csv", ".json":
 	default:
-		s.connectionsPage(w, r, http.StatusBadRequest, "", "Import files must be .yaml, .yml or .csv.", "", nil)
+		s.connectionsPage(w, r, http.StatusBadRequest, "", "Import files must be CSV, YAML or CycloneDX JSON (.csv, .yaml, .yml, .json).", "", nil)
 		return
 	}
 	data, err := io.ReadAll(f)
@@ -551,4 +553,17 @@ func (s *server) importFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	seeOther(w, r, "/connections?ok=imported")
+}
+
+// importTemplate serves an import template as a download.
+func (s *server) importTemplate(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	data, err := fs.ReadFile(importtemplates.FS, name)
+	if err != nil || strings.ContainsAny(name, "/\\") {
+		s.fail(w, r, http.StatusNotFound, "Page not found", "There is no template with that name.")
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	_, _ = w.Write(data)
 }

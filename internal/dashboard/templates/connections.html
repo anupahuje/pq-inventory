@@ -39,6 +39,15 @@
   <div class="acc-body">
     {{if .Steps}}<ol class="steps">{{range $i, $s := .Steps}}<li><div><div class="step-title">{{$s.Title}}</div>{{if $s.Body}}<div class="muted preline">{{linkify $s.Body}}</div>{{end}}
       {{if $s.Command}}<div class="codebox"><pre class="code" id="cmd-{{$g.Kind}}-{{$i}}">{{$s.Command}}</pre><button type="button" class="btn btn-sm copy js-only" data-copy="cmd-{{$g.Kind}}-{{$i}}">Copy</button></div>{{end}}</div></li>{{end}}</ol>{{end}}
+    {{if eq .Kind "import"}}
+    <div class="flex gap-3 wrap mt-4"><a class="btn btn-sm" href="/templates/import-wifi.csv" download>Download Wi-Fi template</a><a class="btn btn-sm" href="/templates/import-appliances.csv" download>Download appliances template</a></div>
+    <form class="stack gap-3 mt-6" method="post" action="/connections/import" enctype="multipart/form-data">{{template "csrf" $.CSRF}}
+      <div class="field"><label class="label" for="import-file">File · CSV, YAML or CycloneDX JSON, up to 8 MB</label>
+        <input class="input" type="file" id="import-file" name="file" accept=".csv,.yaml,.yml,.json" required></div>
+      <div><button class="btn btn-primary">Import</button></div>
+    </form>
+    <details class="disclose mt-6"><summary>Or watch a file on this machine</summary>
+    {{end}}
     {{if .Fields}}<form class="stack gap-3 mt-6" method="post" action="/connections/new?kind={{.Kind}}" autocomplete="off">{{template "csrf" $.CSRF}}
       {{range .Fields}}{{$id := fieldID $g.Kind .Name}}
       {{if eq .Kind "checkbox"}}<div class="field"><label class="field field-check" for="{{$id}}"><input type="checkbox" id="{{$id}}" name="{{.Name}}" value="true"><span>{{.Label}}</span></label>{{if .Help}}<span class="field-help">{{.Help}}</span>{{end}}</div>
@@ -48,17 +57,10 @@
         {{else}}<input class="input" type="text" id="{{$id}}" name="{{.Name}}" placeholder="{{.Placeholder}}" spellcheck="false"{{if .Required}} required{{end}}>{{end}}
         {{if .Help}}<span class="field-help">{{.Help}}</span>{{end}}</div>{{end}}
       {{end}}
-      <div><button class="btn btn-primary">Connect {{.Title}}</button></div>
+      <div><button class="btn {{if eq $g.Kind "import"}}btn-sm{{else}}btn-primary{{end}}">{{if eq $g.Kind "import"}}Watch this file{{else}}Connect {{.Title}}{{end}}</button></div>
     </form>{{end}}
+    {{if eq .Kind "import"}}</details>{{end}}
   </div>
 </details>{{else}}<div class="empty">No connector kinds are registered in this build.</div>{{end}}
 
-{{template "section" dict "N" "03" "T" "Import a file"}}
-<div class="card"><div class="card-body">
-  <p class="muted mb-3">Upload an inventory you already keep (YAML or CSV, up to 8 MB): appliances, vendor products, anything a connector cannot read. It is stored on this machine as an import connection.</p>
-  <form class="flex items-center gap-3 wrap" method="post" action="/connections/import" enctype="multipart/form-data">{{template "csrf" .CSRF}}
-    <input type="file" name="file" accept=".yaml,.yml,.csv" required>
-    <button class="btn">Import</button>
-  </form>
-</div></div>
 {{end}}

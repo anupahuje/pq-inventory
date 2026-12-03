@@ -170,7 +170,7 @@ func TestPagesRender(t *testing.T) {
 			`action="/connections/c1/check"`, `action="/connections/c1/scan"`, `action="/connections/c1/disconnect"`, "Confirm disconnect", "This cannot be undone",
 			`action="/connections/new?kind=github"`, `type="password"`, `type="checkbox"`, "<textarea", "Create a fine-grained token",
 			`data-copy="cmd-github-1"`, "gh api orgs/example-org/repos", `<a class="link" href="/connect/github/start">`,
-			`action="/connections/import" enctype="multipart/form-data"`, `type="file"`)
+			`action="/connections/import" enctype="multipart/form-data"`, `type="file"`, `href="/templates/import-wifi.csv"`, "Watch this file", "CycloneDX")
 		if n, m := strings.Count(body, "<form"), strings.Count(body, `name="csrf"`); n != m {
 			t.Errorf("%d forms but %d csrf fields", n, m)
 		}
@@ -362,6 +362,10 @@ func TestImport(t *testing.T) {
 	b := newFake()
 	h := Handler(b, Options{})
 	tok, c := session(t, h)
+	if w := upload(h, tok, c, "scanner.json", `{"bomFormat":"CycloneDX"}`); w.Code != 303 {
+		t.Errorf("CycloneDX import: %d %s", w.Code, w.Body.String())
+	}
+	b.calls = nil
 	if w := upload(h, "", c, "a.csv", "x"); w.Code != 403 {
 		t.Errorf("import without token: %d", w.Code)
 	}
@@ -508,4 +512,17 @@ func TestServeFixture(t *testing.T) {
 	srv := &http.Server{Handler: Handler(newFake(), Options{Version: "v0.2-dev"}), ReadHeaderTimeout: 5 * time.Second}
 	t.Logf("serving on http://%s", addr)
 	_ = srv.Serve(l)
+}
+
+func TestImportTemplateDownload(t *testing.T) {
+	h := Handler(newFake(), Options{})
+	w, body := get(t, h, "/templates/import-wifi.csv")
+	if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Disposition"), `attachment; filename="import-wifi.csv"`) || !strings.Contains(body, "system_type") {
+		t.Errorf("template: %d %q", w.Code, w.Header().Get("Content-Disposition"))
+	}
+	for _, p := range []string{"/templates/embed.go", "/templates/nope.csv", "/templates/..%2fgo.mod"} {
+		if w, _ := get(t, h, p); w.Code != 404 {
+			t.Errorf("%s: %d", p, w.Code)
+		}
+	}
 }

@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"errors"
+	"github.com/mvdmanish4/pq-inventory/internal/importer"
 	"sync"
 	"time"
 
@@ -206,6 +207,7 @@ func (f *fakeBackend) Guides() []connector.SetupGuide {
 			}},
 		{Kind: "domains", Title: "Domains", Summary: "TLS, SSH and JWKS probes of hosts you own.",
 			Fields: []connector.Field{{Name: "domains", Label: "Domains", Kind: "textarea", Placeholder: "example.com", Required: true}}},
+		importer.Guide(),
 	}
 }
 

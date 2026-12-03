@@ -23,8 +23,8 @@
 {{template "section" dict "N" "03" "T" "Trend"}}
 <div class="card"><div class="card-body">
 {{if .Spark.OK}}
-  <div class="flex between items-center wrap gap-2"><div><span class="cell-value sm">{{.Spark.First}} → {{.Spark.Last}}</span> <span class="muted">not approved</span></div><div class="flex gap-3"><span class="key"><i></i>not approved</span><span class="key"><i class="k-flag"></i>critical ({{.Spark.FlagLast}})</span></div></div>
-  <svg class="spark mt-3" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="Not approved findings went from {{.Spark.First}} to {{.Spark.Last}} over {{.Spark.Runs}} runs"><line class="sp-base" x1="0" y1="59.5" x2="300" y2="59.5"/><polyline class="sp-flag" points="{{.Spark.Flag}}"/><polyline class="sp-line" points="{{.Spark.Line}}"/></svg>
+  <div><span class="cell-value sm">{{.Spark.First}} → {{.Spark.Last}}</span> <span class="muted">non-approved findings (critical + high)</span></div>
+  <svg class="spark mt-3" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="Non-approved findings went from {{.Spark.First}} to {{.Spark.Last}} over {{.Spark.Runs}} runs"><line class="sp-base" x1="0" y1="59.5" x2="300" y2="59.5"/><polyline class="sp-line" points="{{.Spark.Line}}"/></svg>
   <div class="flex between muted small mt-1"><span>{{.Spark.From}}</span><span>{{.Spark.Runs}} runs</span><span>{{.Spark.To}}</span></div>
 {{else}}<p class="muted">The trend appears after the second run.</p>{{end}}
 </div></div>

@@ -25,7 +25,7 @@ The dashboard runs at http://127.0.0.1:8765 and only answers on this machine. Op
 - **Domains:** your apex domains, and optionally hosts and CIDR ranges. Names under those apexes found in certificates, in your Cloud DNS zones or behind your load balancers are probed too. Names outside them are listed but never contacted. Certificate Transparency lookup and IPsec probing are opt-in.
 - **GitHub:** creates a private, read-only GitHub App in your organization through GitHub's App manifest flow, then reads code, lockfiles, workflows, releases, deploy keys and members' keys through the API. Repositories are read as archives in memory, never cloned to disk. A personal token works too.
 - **Google Cloud:** a read-only reader service account reads Cloud Asset Inventory for a project, folder or organization. `scripts/gcp-setup.sh` creates it, and you impersonate it, so there are no key files. See [docs/GCP.md](docs/GCP.md).
-- **Import:** CSV or YAML for what no API can reach, such as Wi-Fi networks and appliances. See [docs/IMPORT.md](docs/IMPORT.md).
+- **Import:** a CSV template (downloadable from the dashboard) for what no API can reach, such as Wi-Fi networks and appliances, or a CycloneDX CBOM from another tool. See [docs/IMPORT.md](docs/IMPORT.md).
 
 Each connection has its own schedule (GitHub and Google Cloud every 6 hours, domains daily, imports when the file changes). The dashboard shows what to fix first; findings filtered by system type, factor, tier, status, source, exposure and basis; the TLS 1.3 readiness page; products and versions; and what changed between runs.
 

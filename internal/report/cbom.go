@@ -195,6 +195,7 @@ func WriteCBOM(w io.Writer, r *Report) error {
 		props := []cdxProperty{
 			{"pq-inventory:source", string(a.Source)},
 			{"pq-inventory:usage", string(a.Usage)},
+			{"pq-inventory:algorithm", a.Algorithm},
 			{"pq-inventory:status", string(f.Classification.Status)},
 			{"pq-inventory:basis", string(f.Classification.Basis)},
 			{"pq-inventory:severity", string(f.Severity)},
@@ -202,6 +203,9 @@ func WriteCBOM(w io.Writer, r *Report) error {
 		}
 		if f.Classification.RationaleBasis != "" {
 			props = append(props, cdxProperty{"pq-inventory:rationale_basis", string(f.Classification.RationaleBasis)})
+		}
+		if a.KeyBits > 0 {
+			props = append(props, cdxProperty{"pq-inventory:key_bits", fmt.Sprint(a.KeyBits)})
 		}
 		if a.Fingerprint != "" {
 			props = append(props, cdxProperty{"pq-inventory:public_key_fingerprint", a.Fingerprint})

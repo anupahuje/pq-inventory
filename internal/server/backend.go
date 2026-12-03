@@ -324,7 +324,7 @@ func (s *Server) Disconnect(ctx context.Context, connID string) error {
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
-// Import stores an uploaded CSV or YAML file as an import connection and
+// Import stores an uploaded CSV, YAML or CycloneDX JSON file as an import connection and
 // runs it. Uploading a file with the same name again replaces the earlier
 // upload. A file that contains a private key is refused and not stored.
 func (s *Server) Import(ctx context.Context, filename string, data []byte) error {
@@ -341,7 +341,9 @@ func (s *Server) Import(ctx context.Context, filename string, data []byte) error
 	if importer.Format(name) == "" {
 		// Keep the extension meaningful so the file is parsed the same way
 		// every time.
-		if assets, _, err := importer.Parse(name+".csv", data); err == nil && len(assets) > 0 {
+		if importer.IsCBOM(data) {
+			name += ".json"
+		} else if assets, _, err := importer.Parse(name+".csv", data); err == nil && len(assets) > 0 {
 			name += ".csv"
 		} else {
 			name += ".yaml"

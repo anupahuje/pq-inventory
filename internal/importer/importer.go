@@ -69,16 +69,15 @@ func init() {
 func Guide() connector.SetupGuide {
 	return connector.SetupGuide{
 		Kind:    KindName,
-		Title:   "Import (Wi-Fi, VPN, appliances, HSMs)",
-		Summary: "List the systems pq-inventory cannot read by itself in a CSV or YAML file. The file is read locally and nothing in it is sent anywhere.",
+		Title:   "Import a file",
+		Summary: "Wi-Fi, VPN, appliances, HSMs and anything a connector cannot read: a CSV template you fill in, or a CycloneDX CBOM from another tool. Read on this machine only.",
 		Fields: []connector.Field{
-			{Name: "path", Label: "File path", Placeholder: "/path/to/import-wifi.csv", Required: true,
-				Help: "A CSV or YAML file on this machine. It is read again whenever it changes."},
+			{Name: "path", Label: "File path", Placeholder: "/path/to/inventory.csv", Required: true,
+				Help: "A CSV, YAML or CycloneDX JSON file on this machine. It is read again whenever it changes."},
 		},
 		Steps: []connector.SetupStep{
-			{Title: "Start from a template", Body: "Copy templates/import-wifi.csv or templates/import-appliances.csv from the repository. docs/IMPORT.md explains every column."},
-			{Title: "Fill one row per system and algorithm", Body: "Give the algorithm and key size, or paste the system's certificate (PEM, public part only) into certificate_pem and leave the algorithm empty. Never paste a private key."},
-			{Title: "Upload the file or point to it", Body: "Upload it on the Connections page, or enter its path above to have it re-read whenever you edit it."},
+			{Title: "Download a template, or use a CBOM you already have", Body: "Fill in the Wi-Fi or appliances template, one row per system and algorithm. Or export a CycloneDX CBOM (JSON) from another scanner or vendor tool."},
+			{Title: "Upload it", Body: "Give the algorithm and key size, or paste the system's certificate (PEM, public part only). Never include a private key: a file that contains one is refused."},
 		},
 	}
 }
@@ -125,7 +124,7 @@ func (c *Connector) Check(context.Context) []connector.Problem {
 		return []connector.Problem{{Detail: err.Error(), Fix: "Check the path and that the user running pq-inventory can read the file."}}
 	}
 	if _, _, err := Parse(c.Path, data); err != nil {
-		return []connector.Problem{{Detail: err.Error(), Fix: "Compare the file with templates/import-wifi.csv and docs/IMPORT.md."}}
+		return []connector.Problem{{Detail: err.Error(), Fix: "Compare the file with the templates on the Connections page, or check that it is a CycloneDX JSON document."}}
 	}
 	return nil
 }
@@ -146,7 +145,7 @@ type row struct {
 	fields map[string]string
 }
 
-// Format returns "csv" or "yaml" for a file name, or "" when the extension
+// Format returns "csv", "yaml" or "cbom" (CycloneDX JSON) for a file name, or "" when the extension
 // says neither.
 func Format(filename string) string {
 	switch strings.ToLower(filepath.Ext(filename)) {
@@ -154,6 +153,8 @@ func Format(filename string) string {
 		return "csv"
 	case ".yaml", ".yml":
 		return "yaml"
+	case ".json":
+		return "cbom"
 	}
 	return ""
 }
@@ -171,6 +172,13 @@ func Parse(filename string, data []byte) ([]asset.CryptoAsset, []asset.Note, err
 	format := Format(filename)
 	if format == "" {
 		format = sniff(data)
+	}
+	if format == "cbom" || IsCBOM(data) {
+		assets, notes, err := parseCBOM(base, data)
+		if err != nil {
+			return nil, nil, fmt.Errorf("import: %s: %w", base, err)
+		}
+		return assets, notes, nil
 	}
 	var rows []row
 	var err error

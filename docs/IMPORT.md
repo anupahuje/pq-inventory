@@ -1,14 +1,14 @@
 # Importing systems pq-inventory cannot read
 
-Some systems have no API pq-inventory can read: Wi-Fi, IPsec and VPN appliances, HSMs, switches and other network gear. You declare them in a CSV or YAML file, and they are classified, ranked and given fixes like everything else.
+Some systems have no API pq-inventory can read: Wi-Fi, IPsec and VPN appliances, HSMs, switches and other network gear. You declare them in a CSV or YAML file, or load a CycloneDX CBOM from another tool, and they are classified, ranked and given fixes like everything else.
 
 Imported assets have source `import` and confidence `medium`: they are what you declared, not what pq-inventory observed.
 
 ## How to import
 
-1. Copy a template: `templates/import-wifi.csv` or `templates/import-appliances.csv`.
+1. Download a template from **Connections → Import a file** (or copy `templates/import-wifi.csv` or `templates/import-appliances.csv` from the repository).
 2. Replace the example rows with your systems. Use one row per system and algorithm. A system that uses RSA for its certificate and ECDH for key exchange is two rows.
-3. Either upload the file on the Connections page of the dashboard, or connect it by path so that it is read again whenever you edit it.
+3. Upload it under **Connections → Import a file**, or choose **Or watch a file on this machine** and give its path, so it is read again whenever you edit it.
 
 An uploaded file is copied into `<data dir>/imports/` with mode 0600. Uploading a file with the same name again replaces the earlier upload. Disconnecting removes the copy and everything read from it.
 
@@ -93,3 +93,14 @@ WPA3-Enterprise 192-bit mode restricts EAP-TLS to P-384 for ECDHE and ECDSA, or 
 **Management interfaces.** The controller and access points usually have an HTTPS certificate and an SSH host key. List them with `system_type: appliance` (`usage: certificate` and `usage: host-key`).
 
 For a finding on Wi-Fi the fix is usually in two parts: what you control now (the RADIUS server certificate, the CA and the TLS settings of the RADIUS server) and what depends on the vendor (firmware support in access points and client devices). Record the product and version so the report can say which is which.
+
+## CycloneDX CBOM
+
+A CycloneDX cryptography bill of materials (JSON, spec 1.6 or later) can be imported the same way: upload the `.json` file, or watch it by path. This is the way to bring in results from another scanner or a vendor tool.
+
+- Each `cryptographic-asset` component with public-key cryptography becomes an asset: algorithms (by name, `parameterSetIdentifier` and `curve`; `kem` and `key-agree` primitives count as key exchange), certificates (algorithm taken from `subjectPublicKeyRef` or `signatureAlgorithmRef`), keys under `related-crypto-material`, and TLS versions under `protocol`.
+- Each `evidence.occurrences` location becomes its own asset. A component without one gets the location `cbom://<file>/<bom-ref>`.
+- Symmetric ciphers and hashes are skipped and counted in a note.
+- A CBOM written by `pq-inventory scan --format cbom` imports without loss: its `pq-inventory:` properties carry the algorithm, usage, exposure and public-key fingerprint.
+- A file that contains a PEM private key is refused as a whole, and nothing from it is stored.
+
