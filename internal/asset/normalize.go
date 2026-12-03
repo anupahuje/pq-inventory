@@ -20,6 +20,8 @@ const (
 	Ed25519   = "Ed25519"
 	Ed448     = "Ed448"
 	Secp256k1 = "ECDSA-secp256k1"
+	// ECDHSecp256k1 is key agreement on the same curve.
+	ECDHSecp256k1 = "ECDH-secp256k1"
 
 	X25519MLKEM768     = "X25519MLKEM768"
 	SecP256r1MLKEM768  = "SecP256r1MLKEM768"

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mvdmanish4/pq-inventory/internal/asset"
+	"github.com/mvdmanish4/pq-inventory/internal/packages"
 	"github.com/mvdmanish4/pq-inventory/internal/policy"
 	"github.com/mvdmanish4/pq-inventory/internal/report"
 )
@@ -158,19 +159,7 @@ func factorLabel(n string) string {
 	return n
 }
 
-func statusLabel(s policy.Status) string {
-	switch s {
-	case policy.StatusLegacy:
-		return "Replace now: weak even today"
-	case policy.StatusAtRisk:
-		return "Replace: a quantum computer breaks it"
-	case policy.StatusStopgap:
-		return "Keep for now"
-	case policy.StatusPQReady:
-		return "No action: quantum-safe"
-	}
-	return "Manual review"
-}
+func statusLabel(s policy.Status) string { return s.Label() }
 
 // statusOpts lists the status filter. "Replace now or later" is offered
 // only when a link (from the overview) already selects it.
@@ -385,7 +374,7 @@ func viewOf(f policy.Finding) findingView {
 	v := findingView{
 		ID: a.ID, URL: "/findings/" + url.PathEscape(a.ID),
 		Rank: f.Rank, Tier: f.Tier, Risk: riskOf(f.Tier), TierName: tierName(f.Tier), TierSev: tierSev(f.Tier),
-		Algorithm: a.Algorithm, Location: a.Location, Usage: string(a.Usage), Source: string(a.Source),
+		Algorithm: packages.Label(a.Algorithm), Location: a.Location, Usage: string(a.Usage), Source: string(a.Source),
 		Exposure: string(a.Exposure), Confidence: string(a.Confidence),
 		System: asset.SystemType(a), Status: string(c.Status), StatusLabel: statusLabel(c.Status), StatusState: statusState(c.Status),
 		Basis: string(c.Basis), Severity: string(f.Severity), Score: f.Score, Factors: f.Factors,
@@ -409,7 +398,7 @@ func viewOf(f policy.Finding) findingView {
 		}
 	}
 	v.Product, v.Version = productVersion(a)
-	v.Title = a.Algorithm
+	v.Title = packages.Label(a.Algorithm)
 	if v.Title == "" {
 		v.Title = "Unidentified algorithm"
 	}
@@ -767,6 +756,7 @@ func buildProducts(vs []findingView) (rows []productRow, without int) {
 		row   productRow
 		locs  map[string]bool
 		algs  map[string]bool
+		vers  map[string]bool
 		worst policy.Status
 	}
 	m := map[string]*agg{}
@@ -776,14 +766,19 @@ func buildProducts(vs []findingView) (rows []productRow, without int) {
 			without++
 			continue
 		}
-		k := v.Product + "\x00" + v.Version
+		// One row per artifact: names differing only in case, and
+		// different versions of the same artifact, share a row.
+		k := strings.ToLower(v.Product)
 		a := m[k]
 		if a == nil {
-			a = &agg{row: productRow{Product: v.Product, Version: v.Version, URL: "/findings?q=" + url.QueryEscape(v.Product)}, locs: map[string]bool{}, algs: map[string]bool{}, worst: policy.StatusPQReady}
+			a = &agg{row: productRow{Product: v.Product, URL: "/findings?q=" + url.QueryEscape(v.Product)}, locs: map[string]bool{}, algs: map[string]bool{}, vers: map[string]bool{}, worst: policy.StatusPQReady}
 			m[k] = a
 			order = append(order, k)
 		}
 		a.row.Count++
+		if v.Version != "" {
+			a.vers[v.Version] = true
+		}
 		if !a.locs[v.Location] {
 			a.locs[v.Location] = true
 			if len(a.row.Locations) < 3 {
@@ -803,6 +798,12 @@ func buildProducts(vs []findingView) (rows []productRow, without int) {
 	for _, k := range order {
 		a := m[k]
 		sort.Strings(a.row.Algorithms)
+		var vers []string
+		for ver := range a.vers {
+			vers = append(vers, ver)
+		}
+		sort.Strings(vers)
+		a.row.Version = strings.Join(vers, ", ")
 		a.row.Worst, a.row.WorstLabel, a.row.WorstState = string(a.worst), statusLabel(a.worst), statusState(a.worst)
 		rows = append(rows, a.row)
 	}
@@ -1043,7 +1044,11 @@ type policiesView struct {
 func describeMatch(m policy.Match) string {
 	var parts []string
 	if len(m.Algorithm) > 0 {
-		parts = append(parts, strings.Join(m.Algorithm, ", "))
+		algs := make([]string, len(m.Algorithm))
+		for i, a := range m.Algorithm {
+			algs[i] = packages.Label(a)
+		}
+		parts = append(parts, strings.Join(algs, ", "))
 	}
 	if len(m.Family) > 0 {
 		parts = append(parts, "any "+strings.Join(m.Family, " or ")+" algorithm")

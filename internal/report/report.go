@@ -119,8 +119,8 @@ func (r *Report) Verdict() string {
 	s := r.Summary
 	bad := s.ByStatus["at-risk"] + s.ByStatus["legacy"]
 	var b strings.Builder
-	fmt.Fprintf(&b, "Found %d public-key cryptography %s. %d %s at risk or legacy under the %s profile, %d %s stopgaps, and %d %s post-quantum ready.",
-		s.Assets, plural(s.Assets, "use", "uses"), bad, isAre(bad), r.Profile.Name, s.ByStatus["stopgap"], isAre(s.ByStatus["stopgap"]),
+	fmt.Fprintf(&b, "Found %d public-key cryptography %s. %d must be replaced under the %s profile, %d can stay for now, and %d %s post-quantum ready.",
+		s.Assets, plural(s.Assets, "use", "uses"), bad, r.Profile.Name, s.ByStatus["stopgap"],
 		s.ByStatus["pq-ready"], isAre(s.ByStatus["pq-ready"]))
 	if s.TLSEndpoints > 0 {
 		fmt.Fprintf(&b, " %d of %d TLS %s %s post-quantum key exchange", s.TLSPQNegotiated, s.TLSEndpoints, plural(s.TLSEndpoints, "endpoint", "endpoints"), plural(s.TLSPQNegotiated, "negotiates", "negotiate"))
@@ -194,4 +194,24 @@ func sortedKeys(m map[string]string) []string {
 	}
 	sort.Strings(k)
 	return k
+}
+
+// RiskCounts counts findings per risk level, in display order.
+func (r *Report) RiskCounts() []RiskCount {
+	out := []RiskCount{{Label: "Critical"}, {Label: "High"}, {Label: "Medium"}, {Label: "Post-quantum ready"}}
+	for _, f := range r.Findings {
+		l := policy.RiskLabel(f.Tier)
+		for i := range out {
+			if out[i].Label == l {
+				out[i].Count++
+			}
+		}
+	}
+	return out
+}
+
+// RiskCount is one risk level and how many findings have it.
+type RiskCount struct {
+	Label string
+	Count int
 }

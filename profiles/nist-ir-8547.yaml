@@ -109,7 +109,7 @@ rules:
   - id: non-nist-curves
     title: "Use NIST-approved curves"
     match:
-      algorithm: [ECDSA-secp256k1]
+      algorithm: [ECDSA-secp256k1, ECDH-secp256k1]
       family: [pairing]
     status: at-risk
     basis: guidance

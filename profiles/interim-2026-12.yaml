@@ -122,7 +122,7 @@ rules:
   - id: ecc-not-approved
     title: "Move to P-384 or post-quantum key exchange and signatures"
     match:
-      algorithm: [ECDSA-P256, ECDH-P256, X25519, X448, Ed25519, Ed448, ECDSA-secp256k1]
+      algorithm: [ECDSA-P256, ECDH-P256, X25519, X448, Ed25519, Ed448, ECDSA-secp256k1, ECDH-secp256k1]
     status: at-risk
     basis: guidance
     source: "NSA PP-26-4956 p.1 (elliptic curves other than P-384 or P-521, and EdDSA, are not approved in CNSA 2.0 or 1.0) and p.2 (remove all weaker elliptic-curve options) https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"

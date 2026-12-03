@@ -11,7 +11,7 @@ You clone it or download a binary, run it on your laptop or a VM, connect your G
 3. **Ranks** what to fix first: algorithms your profile does not approve, then internet-facing systems, systems that protect long-lived data, mission-critical systems and widely depended-on ones. Each factor says where it came from, and inferred ones are marked.
 4. **Checks every TLS server and load balancer** against a clear target: TLS 1.3, hybrid post-quantum key exchange (RFC 10024), weaker curves and deprecated DH groups removed, TLS 1.2 only with CNSA 1.0 suites where 1.3 is not possible, and a mitigation-plan row for anything you cannot change yourself, such as TLS terminated by your hosting platform.
 5. **Gives a fix** for each finding, including server configuration lines and Google Cloud SSL policy commands.
-6. **Tracks progress** between runs, so you see what was fixed and what is new.
+6. **Tracks progress** with a trend of findings that must be replaced, run after run.
 
 ## Quick start: the dashboard
 

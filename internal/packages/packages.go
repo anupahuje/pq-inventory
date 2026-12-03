@@ -370,3 +370,17 @@ func lineAt(text string, off int) int {
 func lineOf(text, needle string) int {
 	return lineAt(text, strings.Index(text, needle))
 }
+
+// Label turns the library pseudo-algorithms into words for people; any
+// other algorithm name is returned unchanged.
+func Label(alg string) string {
+	switch alg {
+	case AlgClassicalOnly:
+		return "No post-quantum support"
+	case AlgPQCapable:
+		return "Post-quantum capable"
+	case AlgUnknown:
+		return "Post-quantum support unknown"
+	}
+	return alg
+}

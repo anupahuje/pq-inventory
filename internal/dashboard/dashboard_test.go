@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mvdmanish4/pq-inventory/internal/connector"
+	"github.com/mvdmanish4/pq-inventory/internal/packages"
 	"github.com/mvdmanish4/pq-inventory/internal/report"
 )
 
@@ -583,6 +584,30 @@ func TestSourceOrg(t *testing.T) {
 	for in, want := range cases {
 		if got := sourceOrg(in); got != want {
 			t.Errorf("sourceOrg(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestArtifactsMergeAndReadableLabels(t *testing.T) {
+	vs := []findingView{
+		{Product: "PyJWT", Version: "2.13.0", Location: "a/requirements.txt:1", Algorithm: packages.Label(packages.AlgClassicalOnly), Status: "stopgap"},
+		{Product: "pyjwt", Version: "2.15.1", Location: "b/requirements.txt:1", Algorithm: packages.Label(packages.AlgClassicalOnly), Status: "stopgap"},
+		{Product: "pyjwt", Version: "2.13.0", Location: "c/requirements.txt:1", Algorithm: packages.Label(packages.AlgClassicalOnly), Status: "at-risk"},
+	}
+	rows, without := buildProducts(vs)
+	if len(rows) != 1 || without != 0 {
+		t.Fatalf("want one merged row, got %d rows", len(rows))
+	}
+	r := rows[0]
+	if r.Count != 3 || r.Version != "2.13.0, 2.15.1" || r.Worst != "at-risk" {
+		t.Errorf("merged row = %+v", r)
+	}
+	if len(r.Algorithms) != 1 || r.Algorithms[0] != "No post-quantum support" {
+		t.Errorf("algorithms = %v", r.Algorithms)
+	}
+	for _, alg := range []string{packages.AlgClassicalOnly, packages.AlgPQCapable, packages.AlgUnknown} {
+		if packages.Label(alg) == alg {
+			t.Errorf("%s has no readable label", alg)
 		}
 	}
 }

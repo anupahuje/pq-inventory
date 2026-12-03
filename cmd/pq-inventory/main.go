@@ -39,7 +39,7 @@ const (
 )
 
 const usage = `pq-inventory: find where you use RSA and elliptic-curve cryptography,
-ranked by what to fix first for the post-quantum migration, with a fix for each.
+ranked by risk for the post-quantum migration, with a fix for each.
 
 Usage:
   pq-inventory scan [flags]      run a scan (reads pq-inventory.yaml if present)

@@ -145,7 +145,7 @@ func curveOf(alg string) string {
 		return "secp521r1"
 	case asset.X25519, asset.Ed25519:
 		return "Curve25519"
-	case asset.Secp256k1:
+	case asset.Secp256k1, asset.ECDHSecp256k1:
 		return "secp256k1"
 	}
 	return ""

@@ -13,12 +13,18 @@ import (
 func WriteSummary(w io.Writer, r *Report, files []string) {
 	fmt.Fprintf(w, "pq-inventory %s · profile %s · %s\n\n", r.Version, r.Profile.Name, r.Duration)
 	fmt.Fprintln(w, r.Verdict())
-	s := r.Summary.ByStatus
-	fmt.Fprintf(w, "  legacy %d · at-risk %d · unknown %d · stopgap %d · pq-ready %d\n", s["legacy"], s["at-risk"], s["unknown"], s["stopgap"], s["pq-ready"])
+	fmt.Fprint(w, " ")
+	for i, c := range r.RiskCounts() {
+		if i > 0 {
+			fmt.Fprint(w, " ·")
+		}
+		fmt.Fprintf(w, " %s %d", c.Label, c.Count)
+	}
+	fmt.Fprintln(w)
 	if top := r.TopFixes(3); len(top) > 0 {
-		fmt.Fprintln(w, "\nFix first:")
+		fmt.Fprintln(w, "\nStart here:")
 		for i, f := range top {
-			fmt.Fprintf(w, "  %d. [%s] %s\n     %s\n", i+1, f.Severity, f.Fix.Title, f.Asset.Location)
+			fmt.Fprintf(w, "  %d. [%s] %s\n     %s\n", i+1, policy.RiskLabel(f.Tier), f.Fix.Title, f.Asset.Location)
 		}
 	}
 	if len(r.Notes) > 0 {

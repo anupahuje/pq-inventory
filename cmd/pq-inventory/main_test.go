@@ -53,7 +53,7 @@ func TestScanEndToEnd(t *testing.T) {
 			t.Fatal("every finding must have a fix")
 		}
 	}
-	if !strings.Contains(out.String(), "Fix first") && !strings.Contains(out.String(), "pq-ready") {
+	if !strings.Contains(out.String(), "Start here:") || !strings.Contains(out.String(), "Critical 0 · High 3 · Medium 2 · Post-quantum ready 2") {
 		t.Errorf("terminal summary missing: %s", out.String())
 	}
 

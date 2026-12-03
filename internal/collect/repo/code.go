@@ -183,6 +183,8 @@ func curveAlg(raw string, kex bool) string {
 			return asset.X25519
 		case asset.Ed448:
 			return asset.X448
+		case asset.Secp256k1:
+			return asset.ECDHSecp256k1
 		}
 		if strings.HasPrefix(alg, "ECDSA-P") {
 			return "ECDH-" + strings.TrimPrefix(alg, "ECDSA-")

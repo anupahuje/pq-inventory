@@ -106,7 +106,7 @@ func TestJavaScriptAndTypeScript(t *testing.T) {
 		{"js/keys.js:4", "BLS12-381", asset.UsageSignature, 0},
 		{"js/keys.js:7", "RSA-2048", asset.UsageSignature, 2048}, // modulusLength on the next line
 		{"js/keys.js:14", asset.ECDSAP256, asset.UsageSignature, 0},
-		{"js/keys.js:17", asset.Secp256k1, asset.UsageKeyExchange, 0},
+		{"js/keys.js:17", asset.ECDHSecp256k1, asset.UsageKeyExchange, 0},
 		{"js/keys.js:19", asset.X25519, asset.UsageKeyExchange, 0},
 		{"js/keys.js:19", asset.ECDHP256, asset.UsageKeyExchange, 0},
 		{"js/keys.js:22", "RSA-4096", asset.UsageSignature, 4096},

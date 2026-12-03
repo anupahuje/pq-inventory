@@ -53,22 +53,22 @@ func WriteMarkdown(w io.Writer, r *Report) error {
 	p("> %s\n\n", r.Applicability)
 
 	p("## Verdict\n\n%s\n\n", r.Verdict())
-	p("| Status | Count | Meaning |\n|---|---|---|\n")
-	for _, s := range []struct{ k, m string }{
-		{"legacy", "Already below classical minimums. Fix first."},
-		{"at-risk", "Quantum-vulnerable and not approved under this profile."},
-		{"unknown", "No rule matched. Review by hand."},
-		{"stopgap", "Acceptable while you migrate."},
-		{"pq-ready", "Post-quantum. No change needed."},
-	} {
-		p("| %s | %d | %s |\n", s.k, r.Summary.ByStatus[s.k], s.m)
+	p("| Risk | Count | Meaning |\n|---|---|---|\n")
+	meaning := map[string]string{
+		"Critical":           "Must be replaced, and internet-facing or flagged mission-critical, long-lived data or widely depended on.",
+		"High":               "Must be replaced, but not exposed to the internet.",
+		"Medium":             "Fine for now (a stopgap such as RSA-3072 or P-384), or no rule matched and it needs manual review.",
+		"Post-quantum ready": "Already post-quantum safe. Nothing to do.",
+	}
+	for _, c := range r.RiskCounts() {
+		p("| %s | %d | %s |\n", c.Label, c.Count, meaning[c.Label])
 	}
 	p("\nEach finding says what its status rests on: **guidance** (a published source says so) or **INFERENCE** (an expert's reading, not a published statement or a confirmed break). Where the usual explanation rests on a different basis than the status, both are shown.\n\n")
 
 	if top := r.TopFixes(5); len(top) > 0 {
-		p("## Fix first\n\n")
+		p("## Start here\n\n")
 		for i, f := range top {
-			p("%d. **%s** (%s, %s)\n", i+1, f.Fix.Title, f.Severity, code(f.Asset.Location))
+			p("%d. **%s** (%s, %s)\n", i+1, f.Fix.Title, policy.RiskLabel(f.Tier), code(f.Asset.Location))
 		}
 		p("\n")
 	}
@@ -88,15 +88,15 @@ func WriteMarkdown(w io.Writer, r *Report) error {
 	writeMitigation(&b, r)
 
 	p("## Full inventory\n\n")
-	p("| # | Severity | Source | Location | Usage | Algorithm | Status | Basis | Product | Owner | Fingerprint |\n|---|---|---|---|---|---|---|---|---|---|---|\n")
+	p("| # | Risk | Source | Location | Usage | Algorithm | What to do | Basis | Product | Owner | Fingerprint |\n|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, f := range r.Findings {
 		a := f.Asset
 		fp := a.Fingerprint
 		if len(fp) > 23 {
 			fp = fp[:23] + "…"
 		}
-		p("| %d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", f.Rank, f.Severity, a.Source, cell(code(a.Location)), a.Usage,
-			a.Algorithm, f.Classification.Status, badge(f.Classification.Basis), cell(a.Product), cell(a.Owner), fp)
+		p("| %d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", f.Rank, policy.RiskLabel(f.Tier), a.Source, cell(code(a.Location)), a.Usage,
+			a.Algorithm, f.Classification.Status.Label(), badge(f.Classification.Basis), cell(a.Product), cell(a.Owner), fp)
 	}
 	p("\n")
 
@@ -135,8 +135,8 @@ func writeFinding(b *strings.Builder, f policy.Finding) {
 		fmt.Fprintf(b, ", public key %s", code(a.Fingerprint))
 	}
 	b.WriteString("\n")
-	fmt.Fprintf(b, "- **Priority:** %s, score %d\n", f.Severity, f.Score)
-	fmt.Fprintf(b, "- **Status:** %s, based on **%s**: %s\n", c.Status, badge(c.Basis), c.Source)
+	fmt.Fprintf(b, "- **Risk:** %s\n", policy.RiskLabel(f.Tier))
+	fmt.Fprintf(b, "- **What to do:** %s. Based on **%s**: %s\n", c.Status.Label(), badge(c.Basis), c.Source)
 	if c.Rationale != "" {
 		fmt.Fprintf(b, "- **Why, based on %s:** %s Source: %s\n", badge(c.RationaleBasis), c.Rationale, c.RationaleSource)
 	}
@@ -192,7 +192,7 @@ func writeMitigation(b *strings.Builder, r *Report) {
 		b.WriteString("\n")
 	}
 	if len(rows) == 0 {
-		b.WriteString("Nothing found that you cannot fix yourself. Add items here by hand if a fix above is blocked.\n\n")
+		b.WriteString("Nothing found that you cannot fix yourself. Add items here yourself if a fix above is blocked.\n\n")
 		return
 	}
 	b.WriteString("Items you cannot fix yet: record the product, owner, compensating controls and the vendor's date.\n\n")

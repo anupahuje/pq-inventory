@@ -269,3 +269,31 @@ func Evaluate(p *Profile, assets []asset.CryptoAsset, fixer func(Finding) *Fix) 
 	}
 	return out
 }
+
+// RiskLabel names the risk level a tier maps to, as people read it.
+func RiskLabel(tier int) string {
+	switch tier {
+	case 1:
+		return "Critical"
+	case 2:
+		return "High"
+	case 3, 4:
+		return "Medium"
+	}
+	return "Post-quantum ready"
+}
+
+// Label says what to do about a status, as people read it.
+func (s Status) Label() string {
+	switch s {
+	case StatusLegacy:
+		return "Replace now: weak even today"
+	case StatusAtRisk:
+		return "Replace: a quantum computer breaks it"
+	case StatusStopgap:
+		return "Keep for now"
+	case StatusPQReady:
+		return "No action: quantum-safe"
+	}
+	return "Manual review"
+}
