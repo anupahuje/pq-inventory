@@ -16,7 +16,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -324,9 +323,7 @@ func (s *scanner) emit(a asset.CryptoAsset) {
 		a.Owner = "@" + strings.SplitN(login, "/", 2)[0]
 	}
 	for _, t := range TopicTags(s.topics[a.Attributes["repo"]]) {
-		if !slices.Contains(a.Tags, t) {
-			a.Tags = append(a.Tags, t)
-		}
+		a.AddTag(t, "repository topic")
 	}
 	a.Evidence.ObservedAt = s.now
 	a.Finalize()

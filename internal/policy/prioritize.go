@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 
 	"github.com/mvdmanish4/pq-inventory/internal/asset"
 )
@@ -44,7 +45,15 @@ type Fix struct {
 
 // Finding is an asset with its classification, priority and fix.
 type Finding struct {
-	Rank           int               `json:"rank"`
+	Rank int `json:"rank"`
+	// Tier orders findings the way NSA PP-26-4956 p.1 says to prioritize:
+	// 1 flagged (not approved and at least one factor), 2 not approved with
+	// no factor, 3 stopgap, 4 unknown, 5 post-quantum ready.
+	Tier int `json:"tier"`
+	// Flagged is Tier 1.
+	Flagged bool `json:"flagged"`
+	// Factors are the advisory's prioritization factors that apply.
+	Factors        []Factor          `json:"factors,omitempty"`
 	Score          int               `json:"score"`
 	Severity       Severity          `json:"severity"`
 	Classification Classification    `json:"classification"`
@@ -146,6 +155,72 @@ func SeverityFor(score int) Severity {
 
 // Evaluate classifies and ranks assets. Duplicate asset IDs are merged.
 // fixer may be nil.
+// Factor names, from NSA PP-26-4956 p.1.
+const (
+	FactorInternetFacing   = "internet-facing"
+	FactorLongLivedData    = "long-lived-data"
+	FactorMissionCritical  = "mission-critical"
+	FactorWidelyDependedOn = "widely-depended-on"
+)
+
+// Factor is one prioritization factor and where it came from.
+type Factor struct {
+	Name     string `json:"name"`
+	Source   string `json:"source"`
+	Inferred bool   `json:"inferred,omitempty"`
+}
+
+// FactorsOf returns the advisory factors that apply to an asset.
+func FactorsOf(a asset.CryptoAsset) []Factor {
+	var out []Factor
+	if a.Exposure == asset.ExposureInternet {
+		src := a.Attributes["exposure_source"]
+		if src == "" {
+			src = "reachable from the internet"
+		}
+		out = append(out, Factor{Name: FactorInternetFacing, Source: src})
+	}
+	for _, m := range []struct{ tag, name string }{
+		{asset.TagLongLivedData, FactorLongLivedData},
+		{asset.TagCritical, FactorMissionCritical},
+		{asset.TagWidelyDependedOn, FactorWidelyDependedOn},
+	} {
+		for _, t := range a.Tags {
+			if t != m.tag {
+				continue
+			}
+			src := a.TagSources[t]
+			if src == "" {
+				src = "config"
+			}
+			out = append(out, Factor{Name: m.name, Source: src, Inferred: strings.HasPrefix(src, "inferred")})
+		}
+	}
+	return out
+}
+
+// TierOf places a finding in the advisory's order.
+func TierOf(status Status, factors []Factor) int {
+	switch status {
+	case StatusLegacy, StatusAtRisk:
+		if len(factors) > 0 {
+			return 1
+		}
+		return 2
+	case StatusStopgap:
+		return 3
+	case StatusUnknown:
+		return 4
+	}
+	return 5
+}
+
+var statusOrder = map[Status]int{StatusLegacy: 0, StatusAtRisk: 1, StatusUnknown: 2, StatusStopgap: 3, StatusPQReady: 4}
+
+var confOrder = map[asset.Confidence]int{asset.ConfidenceHigh: 0, asset.ConfidenceMedium: 1, asset.ConfidenceLow: 2}
+
+// Evaluate classifies, scores and ranks assets. Order: tier, then the number
+// of factors, then status, then confidence, then score.
 func Evaluate(p *Profile, assets []asset.CryptoAsset, fixer func(Finding) *Fix) []Finding {
 	seen := map[string]bool{}
 	var out []Finding
@@ -159,13 +234,28 @@ func Evaluate(p *Profile, assets []asset.CryptoAsset, fixer func(Finding) *Fix) 
 		seen[a.ID] = true
 		c := p.Classify(a)
 		s := Score(c, a)
-		f := Finding{Score: s, Severity: SeverityFor(s), Classification: c, Asset: a}
+		fs := FactorsOf(a)
+		tier := TierOf(c.Status, fs)
+		f := Finding{Tier: tier, Flagged: tier == 1, Factors: fs, Score: s, Severity: SeverityFor(s), Classification: c, Asset: a}
 		if fixer != nil {
 			f.Fix = fixer(f)
 		}
 		out = append(out, f)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Tier != b.Tier {
+			return a.Tier < b.Tier
+		}
+		if len(a.Factors) != len(b.Factors) {
+			return len(a.Factors) > len(b.Factors)
+		}
+		if statusOrder[a.Classification.Status] != statusOrder[b.Classification.Status] {
+			return statusOrder[a.Classification.Status] < statusOrder[b.Classification.Status]
+		}
+		if confOrder[a.Asset.Confidence] != confOrder[b.Asset.Confidence] {
+			return confOrder[a.Asset.Confidence] < confOrder[b.Asset.Confidence]
+		}
 		if out[i].Score != out[j].Score {
 			return out[i].Score > out[j].Score
 		}

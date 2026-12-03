@@ -90,9 +90,7 @@ func (c *Config) Apply(assets []asset.CryptoAsset) {
 				a.Owner = r.Owner
 			}
 			for _, t := range r.Tags {
-				if !contains(a.Tags, t) {
-					a.Tags = append(a.Tags, t)
-				}
+				a.AddTag(t, "pq-inventory.yaml owners rule")
 			}
 		}
 	}

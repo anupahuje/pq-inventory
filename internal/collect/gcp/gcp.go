@@ -482,25 +482,17 @@ func ApplyLabels(a *asset.CryptoAsset, labels map[string]string) {
 			}
 		}
 	}
-	add := func(t string) {
-		for _, x := range a.Tags {
-			if x == t {
-				return
-			}
-		}
-		a.Tags = append(a.Tags, t)
-	}
 	for k, v := range labels {
 		if criticalLabels[k] && criticalValues[strings.ToLower(v)] {
-			add(asset.TagCritical)
+			a.AddTag(asset.TagCritical, "label "+k+"="+v)
 		}
 	}
 	if v := labels["long-lived-data"]; v == "true" {
-		add(asset.TagLongLivedData)
+		a.AddTag(asset.TagLongLivedData, "label long-lived-data=true")
 	}
 	for _, k := range retentionLabels {
 		if v := strings.ToLower(labels[k]); v != "" && longRetention(v) {
-			add(asset.TagLongLivedData)
+			a.AddTag(asset.TagLongLivedData, "label "+k+"="+v)
 		}
 	}
 }

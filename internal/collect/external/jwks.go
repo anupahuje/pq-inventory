@@ -78,7 +78,7 @@ func (s *Scanner) scanJWKS(ctx context.Context, host string, exp asset.Exposure,
 	}
 	for _, a := range JWKSAssets(jwksURL, raw.Keys, cfg.IDTokenAlgs, exp) {
 		// Every service that accepts these tokens depends on these keys.
-		a.Tags = append(a.Tags, asset.TagWidelyDependedOn)
+		a.AddTag(asset.TagWidelyDependedOn, "inferred: token issuer keys")
 		if a.Product == "" {
 			a.Product = "Token issuer " + valueOr(cfg.Issuer, "https://"+host)
 		}
