@@ -22,6 +22,7 @@ import (
 	"github.com/mvdmanish4/pq-inventory/internal/config"
 	"github.com/mvdmanish4/pq-inventory/internal/dashboard"
 	"github.com/mvdmanish4/pq-inventory/internal/fix"
+	"github.com/mvdmanish4/pq-inventory/internal/packages"
 	"github.com/mvdmanish4/pq-inventory/internal/policy"
 	"github.com/mvdmanish4/pq-inventory/internal/report"
 )
@@ -238,12 +239,15 @@ func cmdScan(args []string, stdout, stderr io.Writer) int {
 		collect("repo", func() ([]asset.CryptoAsset, []asset.Note, error) {
 			return repo.Scan(ctx, cfg.Repo, repo.Options{Exclude: repoExcludes(cfg.Exclude)})
 		})
+		collect("packages", func() ([]asset.CryptoAsset, []asset.Note, error) {
+			return scanRepoPackages(cfg.Repo, repoExcludes(cfg.Exclude))
+		})
 	}
 	if cfg.GitHub != "" {
 		inputs["github"] = "1"
 		collect("github", func() ([]asset.CryptoAsset, []asset.Note, error) {
 			tok, _ := github.TokenFromEnv(ctx)
-			return github.Scan(ctx, github.Options{Org: cfg.GitHub, Token: tok})
+			return github.Scan(ctx, github.Options{Org: cfg.GitHub, Token: tok, Deep: true, Exclude: repoExcludes(cfg.Exclude)})
 		})
 	}
 	if cfg.GCP != "" {
@@ -371,7 +375,24 @@ func cmdProfiles(stdout, stderr io.Writer) int {
 
 // defaultExcludes apply when the config sets none: dependency and build
 // trees are someone else's code and would drown the findings.
-var defaultExcludes = []string{"**/node_modules/**", "**/vendor/**", "**/.venv/**", "**/venv/**", "**/dist/**", "**/build/**", "**/.next/**", "**/site-packages/**"}
+var defaultExcludes = repo.DefaultExcludes
+
+// scanRepoPackages reads lockfiles and manifests in a local checkout.
+func scanRepoPackages(root string, excludes []string) ([]asset.CryptoAsset, []asset.Note, error) {
+	found, notes := packages.Scan(os.DirFS(root))
+	skip := repo.PathFilter(excludes)
+	out := make([]asset.CryptoAsset, 0, len(found))
+	for _, a := range found {
+		if a.Path != "" && skip(a.Path) {
+			continue
+		}
+		a.Source = asset.SourceRepo
+		repo.MarkTestPath(&a)
+		a.Finalize()
+		out = append(out, a)
+	}
+	return out, notes, nil
+}
 
 func repoExcludes(cfg []string) []string {
 	if len(cfg) > 0 {

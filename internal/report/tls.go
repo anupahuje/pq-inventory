@@ -50,10 +50,12 @@ const (
 	VerdictMitigationPlan = "mitigation-plan"
 )
 
-// strongClassical are classical key exchange groups CNSA 1.0 allows
-// (RFC 9151 §5: ECDH on P-384, DH 3072 bits or more).
+// strongClassical are classical key exchange groups that are not "weaker"
+// in the advisory's sense: CNSA 1.0 allows ECDH on P-384 and DH of 3072 bits
+// or more (RFC 9151); P-521 is not on the advisory's not-approved list
+// (PP-26-4956 p.1), so it is not reported as weaker either.
 var strongClassical = map[string]bool{
-	"p-384": true, "secp384r1": true, "p-521": true, "secp521r1": true,
+	"p-384": true, "secp384r1": true, "p-521": true, "secp521r1": true, "ecdh-p384": true, "ecdh-p521": true,
 	"ffdhe3072": true, "ffdhe4096": true, "ffdhe6144": true, "ffdhe8192": true,
 	"modp3072": true, "modp4096": true, "modp6144": true, "modp8192": true,
 	"dh-3072": true, "dh-4096": true, "dh-6144": true, "dh-8192": true,

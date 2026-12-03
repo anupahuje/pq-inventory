@@ -1,8 +1,8 @@
 # Scope
 
-This is the single reference for what `pq-inventory` is, what v0.1 must do, and whether it does it yet. Update the status columns as work lands.
+This is the single reference for what `pq-inventory` is, what each version must do, and whether it does it yet. Sections 4 to 6 are v0.1; section 10 is v0.2, the first version for public launch. Update the status columns as work lands.
 
-Last updated: 2026-12-03
+Last updated: 2026-12-03 (v0.2)
 
 ## 1. Problem
 
@@ -93,6 +93,8 @@ Profiles are data files, versioned, with a source citation per rule.
 
 ## 5. Out of scope for v0.1
 
+Several of these are in v0.2 (section 10).
+
 - Hosted service, dashboard, or account connection to us
 - Automatic remediation or pull requests
 - AWS, Azure, Vercel collectors (v0.2)
@@ -158,3 +160,51 @@ Profiles are data files, versioned, with a source citation per rule.
 - Joint industry statement: https://www.anthropic.com/news/joint-statement-post-quantum-cryptography
 - Filippo Valsorda, "What to Make of the NSA Advisory": https://words.filippo.io/nsa-advisory/
 - CSA, "Eroding Lattice Confidence: The Case for Crypto-Agility": https://labs.cloudsecurityalliance.org/research/csa-research-note-lattice-confidence-crypto-agility-20261202/
+
+## 10. v0.2: local, continuous, full advisory inventory
+
+v0.2 is a local tool people clone and run on a laptop or VM. It is not a hosted service. It connects once to the user's own GitHub organization, Google Cloud scope and domains, and scans on a schedule. AWS and Vercel come later through the same connector contract.
+
+### What changed from v0.1
+
+| Area | v0.1 | v0.2 |
+|---|---|---|
+| Running | One-off `scan` | `serve`: local dashboard on 127.0.0.1, SQLite store, per-connection schedules, change history. `scan` stays for CI |
+| GitHub | Personal token or `gh` login; local clones for code | The user's own private, read-only GitHub App (manifest flow), installation tokens, code and lockfiles read as archives in memory. Token fallback stays |
+| Google Cloud | ADC or `gcloud` login, per-service APIs | A reader service account, impersonated (no key files), reading Cloud Asset Inventory at project, folder or organization scope |
+| Domains | Listed by hand | Apexes plus Cloud DNS records, load balancer IPs, certificate SANs, CIDR ranges, optional Certificate Transparency. Only names under a confirmed apex or found in the user's own accounts are probed |
+| Coverage | TLS, SSH, PKI, code signing (workflows), JWKS, code | Adds IPsec (IKEv2 probe and Cloud VPN), SAML, TLS 1.2 suites and DHE, libraries and runtimes from lockfiles, release signatures, workload identity, Wi-Fi and appliances by import |
+| Prioritization | Score | The advisory's order: not approved with a factor, not approved, stopgap, unknown, ready. Factors carry their source; inferred ones are marked |
+| TLS | Findings per group and version | Plus a per-endpoint verdict against advisory action 2 (TLS 1.3 readiness) |
+
+### Decisions (2026-12-03)
+
+| Decision | Choice |
+|---|---|
+| Users | Single user on localhost; no sign-in. `--allow-remote` exists and warns |
+| GitHub without an App | Personal token fallback allowed |
+| Certificate Transparency lookup | Off by default (it tells a third party which domains you care about) |
+| IKE probe | Opt-in per domains connection (it leaves half-open IKE SAs until the gateway times them out) |
+| Owners | Deferred; filled where labels, topics or `pq-inventory.yaml` give them |
+
+### Advisory action 2: TLS 1.3 readiness
+
+For each TLS server and load balancer the report and the dashboard's TLS page give: TLS 1.3 support, post-quantum or hybrid key exchange (negotiated, supported but not preferred, or none), weaker groups still accepted (including deprecated DH and IKE groups 22 to 24), legacy versions, whether TLS 1.2 is limited to CNSA 1.0 suites (RFC 9151), the configured SSL policy for Google Cloud load balancers, the steps for that server, and how to validate by scanning again. Servers that cannot reach TLS 1.3 or a CNSA 1.0 TLS 1.2 profile go to the mitigation plan.
+
+### v0.2 acceptance checklist
+
+| # | Requirement | Status |
+|---|---|---|
+| 1 | `serve` runs a local dashboard bound to loopback, refuses other Host headers, CSRF on every change | Done (tested; smoke-tested: 200 on localhost, 421 for a foreign Host) |
+| 2 | Connections persist; secrets in the OS keychain or a 0600 file, never in the database | Done (tested, including raw database bytes) |
+| 3 | Scheduled scans with change history (new, changed, gone) and trend | Done (tested) |
+| 4 | GitHub App created by manifest flow, read-only permissions, installation tokens, code and packages read in memory | Done against a fake GitHub. Needs one real App creation to confirm GitHub accepts the manifest's placeholder webhook URL |
+| 5 | GCP via impersonated reader and Cloud Asset Inventory, with a setup script | Done against a fake API. Needs one real run |
+| 6 | Domain enumeration with the ownership rule | Done (tested) |
+| 7 | Inventory section coverage: TLS, IPsec, SSH, PKI, code signing, Wi-Fi (import), identity, algorithm classes, internal vs internet-facing, criticality, make/model/patch | Done; see the README coverage table |
+| 8 | Dashboard ranks and filters by the advisory's factors and tiers, using the AlwaysOn visual system without its branding | Done |
+| 9 | TLS 1.3 readiness view and mitigation-plan rows | Done (tested) |
+| 10 | Library and runtime versions checked against a cited table of first post-quantum versions | Done: 86 rows, each with a source; unverified rows report unknown |
+| 11 | No private key bytes or secrets in any output, database or log | Done (tests per collector, store, server, dashboard and report) |
+| 12 | Every rule cites a source and states guidance or inference | Done; library rules are inference |
+| 13 | Real run on our own assets with a false-positive review | Pending |

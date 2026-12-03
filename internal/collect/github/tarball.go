@@ -442,6 +442,7 @@ func (s *scanner) code(ctx context.Context, r repo) (fromTree bool, err error) {
 		return false, fmt.Errorf("code scan failed: %s", s.c.redact(err.Error()))
 	}
 	for _, a := range assets {
+		reposcan.MarkTestPath(&a)
 		decorate(&a)
 		s.add(a)
 	}

@@ -17,7 +17,7 @@ func TestBuildTLSVerdicts(t *testing.T) {
 	fs := []policy.Finding{
 		// Ready: TLS 1.3, hybrid negotiated, nothing weaker.
 		fnd(asset.CryptoAsset{Source: ext, Location: "a.test:443", Usage: asset.UsageKeyExchange, Algorithm: "X25519MLKEM768",
-			Exposure: asset.ExposureInternet, Attributes: map[string]string{"role": "negotiated", "tls_version": "TLS 1.3", "groups_accepted": "X25519MLKEM768,P-384"}}),
+			Exposure: asset.ExposureInternet, Attributes: map[string]string{"role": "negotiated", "tls_version": "TLS 1.3", "groups_accepted": "X25519MLKEM768,ECDH-P384,ECDH-P521"}}),
 		// Upgrade: TLS 1.3 but X25519 only and TLS 1.0 still on.
 		fnd(asset.CryptoAsset{Source: ext, Location: "b.test:443", Usage: asset.UsageKeyExchange, Algorithm: "X25519",
 			Attributes: map[string]string{"role": "negotiated", "tls_version": "TLS 1.3", "pq_supported": "false", "groups_accepted": "X25519,P-256"}}),

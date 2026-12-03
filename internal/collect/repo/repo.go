@@ -331,3 +331,17 @@ func inTestPath(rel string) bool {
 func lineAt(text string, off int) int {
 	return strings.Count(text[:off], "\n") + 1
 }
+
+// MarkTestPath lowers confidence and sets in_test_path for an asset found
+// under a test, fixture, example or docs directory. Other collectors that
+// read files (the package scanner) use it so fixtures read the same way.
+func MarkTestPath(a *asset.CryptoAsset) {
+	if a.Path == "" || !inTestPath(a.Path) {
+		return
+	}
+	a.Confidence = asset.ConfidenceLow
+	if a.Attributes == nil {
+		a.Attributes = map[string]string{}
+	}
+	a.Attributes["in_test_path"] = "true"
+}

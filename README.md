@@ -2,97 +2,101 @@
 
 Open-source, self-hosted inventory of the public-key cryptography you depend on, ranked by what to fix first and how.
 
-**Status:** pre-alpha, under active development toward v0.1.
+You clone it or download a binary, run it on your laptop or a VM, connect your GitHub organization, your Google Cloud projects and your domains once, and it keeps scanning. Nothing leaves your machine.
 
 ## Why
 
-In December 2026 the NSA advised immediate actions toward post-quantum cryptography ([PP-26-4956](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF)). Its first action is the same as in every piece of guidance: inventory where you use RSA and elliptic-curve cryptography. Most teams cannot answer that today.
-
-`pq-inventory` answers it. You run it yourself, with your own read-only credentials. Nothing leaves your machine.
+In December 2026 the NSA advised immediate actions toward post-quantum cryptography ([PP-26-4956](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF)). Its first action is to inventory where you use RSA and elliptic-curve cryptography and decide what to fix first. Its second is to move TLS services to TLS 1.3 with approved crypto profiles. `pq-inventory` does both, with your own read-only credentials.
 
 ## What it does
 
-1. **Discovers** public-key crypto across external endpoints, code, cloud accounts, and GitHub.
-2. **Classifies** each use against a versioned policy profile (for example `interim-2026-12` or `cnsa-2.0`).
-3. **Prioritizes** by algorithm risk, exposure, and how hard the fix is.
-4. **Reports** each finding with a concrete fix, as Markdown, JSON, CycloneDX CBOM, and SARIF.
+1. **Discovers** public-key cryptography in TLS, IPsec, SSH, PKI and certificates, code signing, identity (OIDC, SAML, workload identity), libraries and runtimes, and imported Wi-Fi and appliance records.
+2. **Classifies** each use against a versioned policy profile. Every rule cites a source and says whether it rests on **guidance** (a published source says so) or **inference** (an expert's reading).
+3. **Prioritizes** the way the advisory says: not-approved algorithms first, then by its four factors (internet-facing, protects long-lived data, mission-critical, widely depended on). Each factor says where it came from, and inferred ones are marked.
+4. **Judges every TLS server and load balancer** against advisory action 2: TLS 1.3, hybrid post-quantum key exchange (RFC 10024), weaker curves and deprecated DH groups removed, TLS 1.2 limited to CNSA 1.0 where 1.3 is not possible, and a mitigation-plan row for anything that cannot get there.
+5. **Gives a fix** for each finding, including server configuration lines and Google Cloud SSL policy commands.
 
-## Quick start
-
-Requires Go 1.27 or later until release binaries are published.
+## Quick start: the dashboard
 
 ```sh
 go install github.com/mvdmanish4/pq-inventory/cmd/pq-inventory@latest
-pq-inventory scan --domains example.com,api.example.com
+pq-inventory serve --open
 ```
 
-You get a short answer in the terminal and two files in `./pq-report/`:
+The dashboard runs at http://127.0.0.1:8765 and only answers on this machine. Open **Connections** and add:
 
-- `report.md`: verdict, what to fix first, findings grouped by action (TLS configuration, certificates and keys, upgrades), a mitigation-plan table for what you cannot fix yet, and the full inventory.
-- `inventory.json`: the full record, for tooling and as a CI baseline.
+- **Domains:** your apex domains, and optionally hosts and CIDR ranges. Names under those apexes found in certificates, in your Cloud DNS zones or behind your load balancers are probed too. Names outside them are listed but never contacted. Certificate Transparency lookup and IPsec probing are opt-in.
+- **GitHub:** creates a private, read-only GitHub App in your organization through GitHub's App manifest flow, then reads code, lockfiles, workflows, releases, deploy keys and members' keys through the API. Repositories are read as archives in memory, never cloned to disk. A personal token works too.
+- **Google Cloud:** a read-only reader service account reads Cloud Asset Inventory for a project, folder or organization. `scripts/gcp-setup.sh` creates it, and you impersonate it, so there are no key files. See [docs/GCP.md](docs/GCP.md).
+- **Import:** CSV or YAML for what no API can reach, such as Wi-Fi networks and appliances. See [docs/IMPORT.md](docs/IMPORT.md).
 
-Every finding states whether its status rests on **guidance** (a published source says so) or **inference** (an expert's reading), with the source.
+Each connection has its own schedule (GitHub and Google Cloud every 6 hours, domains daily, imports when the file changes). The dashboard shows what to fix first; findings filtered by system type, factor, tier, status, source, exposure and basis; the TLS 1.3 readiness page; products and versions; and what changed between runs.
 
-### Save the scan for your team
+Data stays in `~/.pq-inventory` (a SQLite database, mode 0600). Credentials go to the OS keychain, or to a 0600 file where there is none.
+
+## Quick start: one-off scans and CI
+
+```sh
+pq-inventory scan --domains example.com,api.example.com
+pq-inventory scan --repo . --format md,json,html,sarif
+```
+
+You get a short answer in the terminal and files in `./pq-report/`: `report.md`, `inventory.json`, and on request `report.html` (a self-contained copy of the dashboard), SARIF for GitHub code scanning and a CycloneDX CBOM.
 
 ```sh
 pq-inventory init example.com api.example.com   # writes pq-inventory.yaml
-pq-inventory scan                                # reads it
-```
-
-`pq-inventory.yaml` also holds owners, exclusions, and priority tags (`critical`, `long-lived-data`, `widely-depended-on`).
-
-### Gate CI on new findings
-
-```sh
 pq-inventory scan --fail-on high --baseline pq-baseline.json
 ```
 
-Exit codes: `0` ok, `1` error, `2` usage, `3` a finding at or above `--fail-on` that is not in the baseline.
-
-### Other commands
+Exit codes: `0` ok, `1` error, `2` usage, `3` a finding at or above `--fail-on` that is not in the baseline. The CLI's `--github` and `--gcp` flags use `GITHUB_TOKEN` or `gh auth`, and Application Default Credentials or `gcloud auth`, for people who prefer that to the dashboard.
 
 ```sh
 pq-inventory profiles   # profiles, rules and their sources
 pq-inventory doctor     # which collectors have the credentials they need
 ```
 
-### Profiles
+## Profiles
 
 | Profile | Use it for |
 |---|---|
-| `interim-2026-12` (default) | NSA advisory PP-26-4956: curves other than P-384/P-521 and EdDSA are not approved; RSA-3072+ and P-384 are stopgaps |
+| `interim-2026-12` (default) | NSA advisory PP-26-4956: curves other than P-384/P-521, EdDSA, DSA, deprecated DH and pairing-based cryptography are not approved; RSA-3072+, DH-3072+ and P-384 are stopgaps |
 | `cnsa-2.0` | National Security Systems and suppliers |
 | `nist-ir-8547` | The conventional NIST timeline (deprecated 2030, disallowed 2035) |
 
-## What it checks today
+The advisory lists 256-bit curves (P-256, X25519, Ed25519) as not approved; that part is guidance. It gives no reason. The claim that they are weakened by a classical attack is an inference, not a confirmed break, and every report labels it as one.
 
-| Collector | Status | Finds |
-|---|---|---|
-| `external` | Available | Every TLS key-exchange group a server accepts, whether it supports X25519MLKEM768 but negotiates classical, TLS version, certificate chain and root keys, SSH host keys and KEX, OIDC/JWKS signing keys |
-| `repo` | Available | RSA/ECC/EdDSA/DH use in Go, Python and JavaScript/TypeScript; JWT algorithms; TLS curve and version settings; committed keys and certificates (PEM, SSH, JWK); old `go` directives. Dependency and build folders are skipped by default |
-| `github` | Available | Deploy keys by algorithm, members' SSH and GPG signing keys, signing steps in workflows (cosign, GPG, notation, signtool and others) |
-| `gcp` | Available | Cloud KMS key algorithms, load balancer SSL policies, user-managed service account keys, Compute and Certificate Manager certificates |
+## Coverage of the advisory's inventory section
 
-### Credentials
-
-`external` and `repo` need none. `doctor --github ORG --gcp PROJECT` checks the rest without scanning.
-
-- **GitHub:** `GITHUB_TOKEN`, `GH_TOKEN` or an existing `gh auth login`. Classic token scopes `repo` and `read:org`; fine-grained token: Administration, Contents and Metadata (read) on repositories, Members (read) on the organization. Reading deploy keys needs admin on each repository.
-- **GCP:** Application Default Credentials (`gcloud auth application-default login`) or, failing that, an existing `gcloud auth login`. Read-only roles: `roles/cloudkms.viewer`, `roles/compute.viewer`, `roles/iam.securityReviewer`, `roles/certificatemanager.viewer`.
+| The advisory asks for | Where pq-inventory gets it |
+|---|---|
+| TLS | Domain probes (every accepted group, versions, TLS 1.2 suites, DHE size), GCP load balancers and SSL policies, settings in code |
+| IPsec | IKEv2 probe (opt-in; groups 1 to 32 including deprecated 22 to 24, RFC 9370 ML-KEM hybrids), GCP Cloud VPN tunnels |
+| SSH | Host keys and key exchange, deploy keys, members' keys |
+| PKI and certificates | Certificate chains and roots, CA Service, Certificate Manager, Compute, Cloud SQL and GKE CAs, committed keys |
+| Code signing | Workflow signing steps, release signature files, KMS signing keys |
+| Wi-Fi | Import (no API exposes it) |
+| Identity credentials | OIDC/JWKS, SAML metadata, workload identity providers, service account keys, JWT algorithms in code |
+| Algorithms | RSA, ECDSA/ECDH, EdDSA, DSA, DH, pairing-based, plus ML-KEM, ML-DSA, SLH-DSA, LMS/XMSS and hybrids |
+| Internal or internet-facing | DNS, IP ranges and load balancer schemes, recorded with their source |
+| Criticality | Labels, topics, `pq-inventory.yaml`, and marked inferences (token issuers, CAs, shared runtimes) |
+| Make, model and patch level | Server headers, SSH banners, library and runtime versions from lockfiles, cloud product versions |
+| Owners | Deferred. `pq-inventory.yaml`, labels and topics fill it where present |
 
 ## Safety
 
-- Only scan systems you own or are authorized to test.
-- Read-only: single TLS handshakes, an SSH key exchange that stops before authentication, HTTP GETs of public discovery documents, GET requests to the GitHub and Google Cloud APIs (plus Google's `testIamPermissions`, which changes nothing in `doctor`), and reading local files.
-- No telemetry. Nothing leaves your machine except the probes to the targets you name.
-- Private key material is never written to any output. Keys are reported by algorithm, size and public fingerprint (tested in `internal/report/nosecrets_test.go` and `internal/collect/repo/repo_test.go`). A private key committed to a repository is reported as a finding by its public fingerprint.
+- Only scan systems you own or are authorized to test. The domains connector enforces this: it probes only names under the apexes you enter, hosts you list, and what your own GitHub and cloud accounts return.
+- Read-only: TLS and SSH handshakes that stop before authentication, IKE_SA_INIT only, GETs of public discovery documents, and read calls to the GitHub and Google Cloud APIs. The GitHub client refuses any write; its only POSTs mint short-lived tokens.
+- No telemetry. Nothing leaves your machine except the probes and API calls you configure.
+- Private key material and secrets are never written to any output, database or log. Keys are reported by algorithm, size and public fingerprint, and tests check every output path for this.
+- The dashboard binds to 127.0.0.1, refuses other Host headers, and requires a CSRF token for every change.
 
 ## Docs
 
 - [Scope and acceptance checklist](docs/SCOPE.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Google Cloud setup](docs/GCP.md)
+- [Importing Wi-Fi and appliances](docs/IMPORT.md)
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE). The dashboard ships the Geist fonts under the SIL Open Font License.
