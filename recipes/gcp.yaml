@@ -1,0 +1,101 @@
+# Fix recipes for findings from the gcp collector.
+# The first matching recipe wins; files load alphabetically, generic.yaml last.
+# Placeholders: {location} {algorithm} and any asset attribute, e.g.
+# {kms_algorithm} {used_by} {service_account} {key_id} {not_after}.
+# action: tls-config | certificates-pki | upgrade | cannot-fix-yet | none
+recipes:
+  - id: gcp-kms-signing-key
+    match: {source: [gcp], usage: [signature], attr: {purpose: [ASYMMETRIC_SIGN]}, status: [at-risk, legacy, stopgap, unknown]}
+    action: certificates-pki
+    title: Create a post-quantum signing key to replace Cloud KMS key {location} ({algorithm})
+    steps:
+      - "{location} signs with {kms_algorithm}. Cloud KMS offers ML-DSA (PQ_SIGN_ML_DSA_65, PQ_SIGN_ML_DSA_87) and SLH-DSA signing algorithms; check that they are available in the key's location and protection level."
+      - "Create a new key in the same key ring: gcloud kms keys create KEY_NAME --keyring KEY_RING --location LOCATION --purpose asymmetric-signing --default-algorithm pq-sign-ml-dsa-87 (ML-DSA-87 is the CNSA 2.0 choice; pq-sign-ml-dsa-65 is smaller)."
+      - "If the systems that verify these signatures cannot verify ML-DSA yet, use ec-sign-p384-sha384 or an RSA 3072+ algorithm (e.g. rsa-sign-pss-3072-sha256) as a stopgap, and record the key in the mitigation plan."
+      - "Publish the new public key (gcloud kms keys versions get-public-key), switch signers to the new key, give verifiers time to trust it, then disable the old key versions."
+    references:
+      - https://cloud.google.com/kms/docs/algorithms
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: gcp-kms-decrypt-key
+    match: {source: [gcp], usage: [key-wrap], attr: {purpose: [ASYMMETRIC_DECRYPT]}, status: [at-risk, legacy, stopgap, unknown]}
+    action: certificates-pki
+    title: Replace RSA decryption key {location} with an ML-KEM key encapsulation key
+    steps:
+      - "{location} is an RSA decryption key ({kms_algorithm}). Data encrypted to it today can be decrypted once RSA is broken (harvest now, decrypt later)."
+      - "Create a key encapsulation key: gcloud kms keys create KEY_NAME --keyring KEY_RING --location LOCATION --purpose key-encapsulation --default-algorithm ml-kem-1024 (ML-KEM-1024 is the CNSA 2.0 choice; ml-kem-768 is also available)."
+      - "Change the senders to encapsulate to the new public key, re-wrap stored data keys that must stay confidential for years, then disable the old key versions."
+      - "If a sender cannot use ML-KEM yet, keep RSA-3072 or larger (rsa-decrypt-oaep-3072-sha256 or 4096) and record it in the mitigation plan."
+    references:
+      - https://cloud.google.com/kms/docs/algorithms
+
+  - id: gcp-kms-classical-kem
+    match: {source: [gcp], usage: [key-exchange], attr: {purpose: [KEY_ENCAPSULATION]}, status: [at-risk, legacy, stopgap, unknown]}
+    action: certificates-pki
+    title: Move Cloud KMS key {location} from {algorithm} to ML-KEM
+    steps:
+      - "{location} encapsulates keys with {kms_algorithm}, which is not post-quantum or not on this profile's approved list."
+      - "Create a new key: gcloud kms keys create KEY_NAME --keyring KEY_RING --location LOCATION --purpose key-encapsulation --default-algorithm ml-kem-1024, switch senders to it, then disable the old key versions."
+    references:
+      - https://cloud.google.com/kms/docs/algorithms
+
+  - id: gcp-default-ssl-policy
+    match: {source: [gcp], usage: [protocol], attr: {ssl_policy: ["none (Google default)"]}}
+    action: tls-config
+    title: Attach an SSL policy to {used_by}; Google's default allows TLS 1.0
+    steps:
+      - "{used_by} has no SSL policy, so it uses Google's default: profile COMPATIBLE, minimum TLS 1.0."
+      - "Create a policy: gcloud compute ssl-policies create pq-modern --profile MODERN --min-tls-version 1.3 (or --profile RESTRICTED --min-tls-version 1.2 if some clients lack TLS 1.3). Add --region REGION for a regional load balancer."
+      - "Attach it: gcloud compute target-https-proxies update PROXY_NAME --ssl-policy pq-modern (target-ssl-proxies update for SSL proxies)."
+      - "Make sure the policy's postQuantumKeyExchange is not DEFERRED, so the load balancer negotiates X25519MLKEM768 with clients that offer it. Then run pq-inventory with --domains on the public hostname to confirm."
+    references:
+      - https://cloud.google.com/load-balancing/docs/ssl-policies-concepts
+      - https://www.rfc-editor.org/rfc/rfc8996
+
+  - id: gcp-ssl-policy-tls
+    match: {source: [gcp], usage: [protocol], algorithm: [TLS-1.0, TLS-1.1, TLS-1.2]}
+    action: tls-config
+    title: Raise the minimum TLS version of SSL policy {ssl_policy} ({min_tls_version})
+    steps:
+      - "{location} (profile {profile}) allows {algorithm}. Used by: {used_by}."
+      - "Post-quantum key exchange exists only in TLS 1.3. If all clients support it: gcloud compute ssl-policies update {ssl_policy} --profile MODERN --min-tls-version 1.3"
+      - "Otherwise at least: gcloud compute ssl-policies update {ssl_policy} --profile RESTRICTED --min-tls-version 1.2, and record the clients that need TLS 1.2 in the mitigation plan (PP-26-4956 p.2)."
+      - "Make sure postQuantumKeyExchange is not DEFERRED. Run pq-inventory with --domains on the public hostnames to see the key exchange actually negotiated."
+    references:
+      - https://cloud.google.com/load-balancing/docs/ssl-policies-concepts
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: gcp-service-account-key
+    match: {source: [gcp], usage: [signature], attr: {key_id: "*"}}
+    action: certificates-pki
+    title: Delete user-managed key {key_id} of {service_account} and stop using downloaded keys
+    steps:
+      - "Service account keys are {algorithm} only; Google offers no post-quantum or larger key type, and a downloaded key is a long-lived credential."
+      - "Replace it: attach the service account to the workload (Compute Engine, Cloud Run, GKE Workload Identity), or use Workload Identity Federation for workloads outside Google Cloud."
+      - "Check the key is no longer used (Activity Analyzer / key usage in the Console), then: gcloud iam service-accounts keys delete {key_id} --iam-account {service_account}"
+      - "Consider the organization policy constraint iam.disableServiceAccountKeyCreation to stop new keys."
+    references:
+      - https://cloud.google.com/iam/docs/best-practices-for-managing-service-account-keys
+      - https://cloud.google.com/iam/docs/workload-identity-federation
+
+  - id: gcp-managed-certificate
+    match: {source: [gcp], usage: [certificate], attr: {type: [MANAGED]}, status: [at-risk, legacy, unknown]}
+    action: cannot-fix-yet
+    title: Google-managed certificate {location} uses {algorithm}
+    steps:
+      - "Google chooses the key type of managed certificates. It expires {not_after} and renews automatically with a key type Google picks."
+      - "Record it in the mitigation plan, and check Certificate Manager for key algorithm options. If you need P-384 now, upload a self-managed certificate with a P-384 key instead (at the cost of handling renewal yourself)."
+    references:
+      - https://cloud.google.com/certificate-manager/docs/overview
+
+  - id: gcp-self-managed-certificate
+    match: {source: [gcp], usage: [certificate], status: [at-risk, legacy, unknown]}
+    action: certificates-pki
+    title: Reissue certificate {location} with a P-384 key before {not_after}
+    steps:
+      - "The certificate has a {algorithm} key and expires {not_after}. Used by: {used_by}."
+      - "Generate a P-384 key and request a new certificate from your CA: openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -keyout key.pem -out req.csr"
+      - "Upload it: gcloud compute ssl-certificates create NEW_NAME --certificate cert.pem --private-key key.pem (or gcloud certificate-manager certificates create), then point the proxy at it: gcloud compute target-https-proxies update PROXY_NAME --ssl-certificates NEW_NAME. Delete key.pem from the workstation afterwards."
+      - "Or switch to a Google-managed certificate for automatic renewal (Google then chooses the key type). Plan ML-DSA certificates once CAs and clients support them."
+    references:
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF

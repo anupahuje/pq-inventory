@@ -1,0 +1,381 @@
+// Package gcp inventories public-key cryptography in a Google Cloud project:
+// Cloud KMS key algorithms, load balancer SSL policies, user-managed service
+// account keys, and certificates (Compute Engine SSL certificates and
+// Certificate Manager).
+//
+// It calls the Google Cloud REST APIs directly over net/http with Application
+// Default Credentials and the read-only cloud-platform scope. Every request is
+// a GET, except the testIamPermissions POST used by Check, which changes
+// nothing. The collector never requests private key material: it does not
+// call any endpoint that returns a service account private key, and it parses
+// only CERTIFICATE PEM blocks.
+package gcp
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"time"
+
+	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/google"
+
+	"github.com/mvdmanish4/pq-inventory/internal/asset"
+)
+
+// OAuth scopes. The collector asks for read-only first.
+const (
+	ScopeReadOnly = "https://www.googleapis.com/auth/cloud-platform.read-only"
+	ScopeFull     = "https://www.googleapis.com/auth/cloud-platform"
+)
+
+// ADCFix is the command that creates Application Default Credentials.
+const ADCFix = "gcloud auth application-default login"
+
+// Endpoints are the API base URLs (scheme and host, no trailing slash).
+// Tests point them at fake servers.
+type Endpoints struct {
+	KMS                string
+	Compute            string
+	IAM                string
+	CertificateManager string
+	ResourceManager    string
+}
+
+// DefaultEndpoints are the public Google Cloud API hosts.
+var DefaultEndpoints = Endpoints{
+	KMS:                "https://cloudkms.googleapis.com",
+	Compute:            "https://compute.googleapis.com",
+	IAM:                "https://iam.googleapis.com",
+	CertificateManager: "https://certificatemanager.googleapis.com",
+	ResourceManager:    "https://cloudresourcemanager.googleapis.com",
+}
+
+func (e Endpoints) withDefaults() Endpoints {
+	pick := func(v, d string) string {
+		if v == "" {
+			return d
+		}
+		return strings.TrimSuffix(v, "/")
+	}
+	return Endpoints{
+		KMS:                pick(e.KMS, DefaultEndpoints.KMS),
+		Compute:            pick(e.Compute, DefaultEndpoints.Compute),
+		IAM:                pick(e.IAM, DefaultEndpoints.IAM),
+		CertificateManager: pick(e.CertificateManager, DefaultEndpoints.CertificateManager),
+		ResourceManager:    pick(e.ResourceManager, DefaultEndpoints.ResourceManager),
+	}
+}
+
+// Options configure Scan and Check.
+type Options struct {
+	// Project is the project ID to scan.
+	Project string
+	// HTTP is an authorized client (from NewClient). Tests inject a plain one.
+	// When nil, Scan and Check call NewClient.
+	HTTP *http.Client
+	// Endpoints overrides API base URLs; empty fields use DefaultEndpoints.
+	Endpoints Endpoints
+	// RequestTimeout bounds each API call; zero means 30 seconds.
+	RequestTimeout time.Duration
+}
+
+// NewClient returns an HTTP client authorized with Application Default
+// Credentials and the read-only cloud-platform scope. If the credentials
+// reject that scope, it falls back to the cloud-platform scope; the collector
+// still only reads. ctx is used for token refreshes and must outlive the
+// client.
+func NewClient(ctx context.Context) (*http.Client, error) {
+	c, err := newClient(ctx, ScopeReadOnly)
+	if err != nil && strings.Contains(strings.ToLower(err.Error()), "scope") {
+		c, err = newClient(ctx, ScopeFull)
+	}
+	return c, err
+}
+
+func newClient(ctx context.Context, scope string) (*http.Client, error) {
+	creds, err := google.FindDefaultCredentials(ctx, scope)
+	if err != nil {
+		return nil, fmt.Errorf("no Google Application Default Credentials found; run: %s", ADCFix)
+	}
+	// Fetch a token now so a rejected scope or expired login shows up here,
+	// not as an error on every API call. The token itself is never logged.
+	if _, err := creds.TokenSource.Token(); err != nil {
+		return nil, fmt.Errorf("Application Default Credentials cannot get a token (%s); run: %s", redact(err.Error()), ADCFix)
+	}
+	hc := oauth2.NewClient(ctx, creds.TokenSource)
+	hc.Timeout = 60 * time.Second
+	return hc, nil
+}
+
+// redact drops anything that looks like a bearer or OAuth token from an
+// error string, as a guard: the oauth2 library does not normally put tokens
+// in errors.
+func redact(s string) string {
+	var out []string
+	for _, f := range strings.Fields(s) {
+		if strings.HasPrefix(f, "ya29.") || strings.HasPrefix(f, "1//") || len(f) > 80 {
+			f = "[redacted]"
+		}
+		out = append(out, f)
+	}
+	return strings.Join(out, " ")
+}
+
+// apiError is a Google API error response.
+type apiError struct {
+	HTTPStatus int
+	Status     string // e.g. PERMISSION_DENIED
+	Reason     string // e.g. SERVICE_DISABLED, IAM_PERMISSION_DENIED
+	Service    string // e.g. cloudkms.googleapis.com
+	Permission string
+	Message    string
+}
+
+func (e *apiError) Error() string {
+	msg := e.Message
+	if len(msg) > 300 {
+		msg = msg[:300] + "..."
+	}
+	return fmt.Sprintf("HTTP %d %s %s: %s", e.HTTPStatus, e.Status, e.Reason, msg)
+}
+
+func parseAPIError(code int, body []byte) *apiError {
+	e := &apiError{HTTPStatus: code}
+	var doc struct {
+		Error struct {
+			Message string `json:"message"`
+			Status  string `json:"status"`
+			Details []struct {
+				Type     string            `json:"@type"`
+				Reason   string            `json:"reason"`
+				Metadata map[string]string `json:"metadata"`
+			} `json:"details"`
+			Errors []struct {
+				Reason string `json:"reason"`
+			} `json:"errors"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &doc) == nil {
+		e.Message = doc.Error.Message
+		e.Status = doc.Error.Status
+		for _, d := range doc.Error.Details {
+			if d.Reason != "" && e.Reason == "" {
+				e.Reason = d.Reason
+			}
+			if s := d.Metadata["service"]; s != "" && e.Service == "" {
+				e.Service = s
+			}
+			if p := d.Metadata["permission"]; p != "" && e.Permission == "" {
+				e.Permission = p
+			}
+		}
+		if e.Reason == "" {
+			for _, x := range doc.Error.Errors {
+				if x.Reason != "" {
+					e.Reason = x.Reason
+					break
+				}
+			}
+		}
+	}
+	if e.Message == "" {
+		e.Message = http.StatusText(code)
+	}
+	if e.Reason == "" && strings.Contains(e.Message, "has not been used in project") {
+		e.Reason = "SERVICE_DISABLED"
+	}
+	return e
+}
+
+// describe turns an API error into a note detail that names the API to
+// enable or the permission that is missing.
+func describe(err error, api, permission string) string {
+	var ae *apiError
+	if !errors.As(err, &ae) {
+		return redact(err.Error())
+	}
+	switch {
+	case ae.Reason == "SERVICE_DISABLED" || ae.Reason == "accessNotConfigured":
+		svc := ae.Service
+		if svc == "" {
+			svc = api
+		}
+		return fmt.Sprintf("API %s is not enabled in this project, skipped (enable it with: gcloud services enable %s)", svc, svc)
+	case ae.HTTPStatus == http.StatusUnauthorized:
+		return fmt.Sprintf("credentials rejected (HTTP 401); run: %s", ADCFix)
+	case ae.HTTPStatus == http.StatusForbidden:
+		p := ae.Permission
+		if p == "" {
+			p = permission
+		}
+		return fmt.Sprintf("permission denied: needs %s (role %s), skipped", p, roleFor(p))
+	case ae.HTTPStatus == http.StatusNotFound:
+		return fmt.Sprintf("not found (HTTP 404) calling %s: check the project ID", api)
+	}
+	return fmt.Sprintf("%s: %s", api, ae.Error())
+}
+
+// collector holds one scan's state.
+type collector struct {
+	project string
+	hc      *http.Client
+	ep      Endpoints
+	timeout time.Duration
+	now     time.Time
+	assets  []asset.CryptoAsset
+	notes   []asset.Note
+}
+
+func (c *collector) note(probe, detail string) {
+	c.notes = append(c.notes, asset.Note{Target: "gcp:" + c.project, Probe: probe, Detail: detail})
+}
+
+func (c *collector) emit(a asset.CryptoAsset) {
+	a.Source = asset.SourceGCP
+	if a.Evidence.ObservedAt.IsZero() {
+		a.Evidence.ObservedAt = c.now
+	}
+	a.Finalize()
+	c.assets = append(c.assets, a)
+}
+
+// maxBody caps one API response.
+const maxBody = 32 << 20
+
+// do sends one request and decodes a JSON response into out.
+func (c *collector) do(ctx context.Context, method, rawURL string, body any, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	var rd io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		rd = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, rawURL, rd)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		// url.Error includes the URL, which holds no credentials.
+		return fmt.Errorf("request failed: %s", redact(err.Error()))
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode/100 != 2 {
+		return parseAPIError(resp.StatusCode, data)
+	}
+	if out == nil {
+		return nil
+	}
+	if err := json.Unmarshal(data, out); err != nil {
+		return fmt.Errorf("decode response: %w", err)
+	}
+	return nil
+}
+
+// get performs a GET with query parameters.
+func (c *collector) get(ctx context.Context, base string, q url.Values, out any) error {
+	u := base
+	if len(q) > 0 {
+		u += "?" + q.Encode()
+	}
+	return c.do(ctx, http.MethodGet, u, nil, out)
+}
+
+// maxPages guards against a server that never stops paginating.
+const maxPages = 1000
+
+// pages calls fetch with each page token until the returned token is empty.
+func pages(ctx context.Context, fetch func(token string) (next string, err error)) error {
+	token := ""
+	for i := 0; i < maxPages; i++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		next, err := fetch(token)
+		if err != nil {
+			return err
+		}
+		if next == "" || next == token {
+			return nil
+		}
+		token = next
+	}
+	return fmt.Errorf("stopped after %d pages", maxPages)
+}
+
+// resourcePath escapes each segment of a resource name returned by the API,
+// so that a name can never change the request path or query.
+func resourcePath(name string) string {
+	segs := strings.Split(strings.Trim(name, "/"), "/")
+	for i, s := range segs {
+		if s == "." || s == ".." {
+			s = "_"
+		}
+		segs[i] = url.PathEscape(s)
+	}
+	return strings.Join(segs, "/")
+}
+
+// Scan inventories the project. API errors (API not enabled, missing
+// permission) become notes; the error return is for unusable options only.
+func Scan(ctx context.Context, opt Options) ([]asset.CryptoAsset, []asset.Note, error) {
+	if strings.TrimSpace(opt.Project) == "" {
+		return nil, nil, errors.New("gcp: no project given")
+	}
+	if strings.ContainsAny(opt.Project, "/?#% ") {
+		return nil, nil, fmt.Errorf("gcp: invalid project ID %q", opt.Project)
+	}
+	hc := opt.HTTP
+	if hc == nil {
+		var err error
+		hc, err = NewClient(ctx)
+		if err != nil {
+			return nil, []asset.Note{{Target: "gcp:" + opt.Project, Probe: "credentials", Detail: err.Error()}}, nil
+		}
+	}
+	c := &collector{
+		project: opt.Project,
+		hc:      hc,
+		ep:      opt.Endpoints.withDefaults(),
+		timeout: opt.RequestTimeout,
+		now:     time.Now().UTC(),
+	}
+	if c.timeout <= 0 {
+		c.timeout = 30 * time.Second
+	}
+
+	c.scanKMS(ctx)
+	px := c.scanProxies(ctx)
+	c.scanSSLPolicies(ctx, px)
+	c.scanSSLCertificates(ctx, px)
+	c.scanCertificateManager(ctx)
+	c.scanServiceAccountKeys(ctx)
+
+	sort.SliceStable(c.assets, func(i, j int) bool {
+		if c.assets[i].Location != c.assets[j].Location {
+			return c.assets[i].Location < c.assets[j].Location
+		}
+		return c.assets[i].Algorithm < c.assets[j].Algorithm
+	})
+	return c.assets, c.notes, ctx.Err()
+}
