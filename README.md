@@ -17,7 +17,7 @@ You clone it or download a binary, run it on your laptop or a VM, connect your G
 
 ![How pq-inventory works: four read-only sources feed collectors that produce one list of cryptographic assets; a policy engine classifies each one, a risk step ranks it and attaches a fix, and results go to the local dashboard and to report files](docs/architecture.svg)
 
-1. **Collectors** read each source you connect, with read-only access.
+1. **Collectors** read each source you connect, with read-only access. Cloud support is Google Cloud only today; AWS and Azure are coming soon.
 2. Everything they find becomes one **CryptoAsset list**: algorithm, key size, location and public fingerprint, never key material.
 3. The **policy engine** classifies each asset against the active profile, and each rule cites its source.
 4. **Risk and fixes** sets the risk level (Critical, High, Medium or Post-quantum ready) and attaches a fix.
@@ -36,7 +36,7 @@ The dashboard runs at http://127.0.0.1:8765 and only answers on this machine. Op
 
 - **Domains:** your apex domains, and optionally hosts and CIDR ranges. Names under those apexes found in certificates, in your Cloud DNS zones or behind your load balancers are probed too. Names outside them are listed but never contacted. Certificate Transparency lookup and IPsec probing are opt-in.
 - **GitHub:** creates a private, read-only GitHub App in your organization through GitHub's App manifest flow, then reads code, lockfiles, workflows, releases, deploy keys and members' keys through the API. Repositories are read as archives in memory, never cloned to disk. A personal token works too.
-- **Google Cloud:** a read-only reader service account reads Cloud Asset Inventory for a project, folder or organization. `scripts/gcp-setup.sh` creates it, and you impersonate it, so there are no key files. See [docs/GCP.md](docs/GCP.md).
+- **Cloud (Google Cloud only for now; AWS and Azure coming soon):** a read-only reader service account reads Cloud Asset Inventory for a project, folder or organization. `scripts/gcp-setup.sh` creates it, and you impersonate it, so there are no key files. See [docs/GCP.md](docs/GCP.md).
 - **Import:** a CSV template (downloadable from the dashboard) for what no API can reach, such as Wi-Fi networks and appliances, or a CycloneDX CBOM from another tool. See [docs/IMPORT.md](docs/IMPORT.md).
 
 Each connection has its own schedule (GitHub and Google Cloud every 6 hours, domains daily, imports when the file changes). The dashboard shows risk by level and system type, findings you can filter by risk, who fixes it, what to do and more, a TLS 1.3 readiness check per endpoint (linked from the overview), Findings by Artifact, and the policy rules with their sources.

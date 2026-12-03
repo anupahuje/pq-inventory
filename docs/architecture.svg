@@ -10,7 +10,7 @@
 <text x="460.0" y="108.0" text-anchor="middle" font-size="20" fill="#18181b">GitHub org or repo path</text>
 <path d="M460.0 136 L460.0 196" fill="none" stroke="#8a8a93" stroke-width="2" marker-end="url(#a)"/>
 <rect x="620" y="66" width="240" height="70" rx="10" fill="#ffffff" stroke="#d4d4d8" stroke-width="1.5"/>
-<text x="740.0" y="108.0" text-anchor="middle" font-size="20" fill="#18181b">Google Cloud</text>
+<text x="740.0" y="108.0" text-anchor="middle" font-size="20" fill="#18181b">Cloud</text>
 <path d="M740.0 136 L740.0 196" fill="none" stroke="#8a8a93" stroke-width="2" marker-end="url(#a)"/>
 <rect x="900" y="66" width="240" height="70" rx="10" fill="#ffffff" stroke="#d4d4d8" stroke-width="1.5"/>
 <text x="1020.0" y="108.0" text-anchor="middle" font-size="20" fill="#18181b">Import file</text>
@@ -24,8 +24,8 @@
 <text x="460.0" y="265.0" text-anchor="middle" font-size="15" fill="#2f6b53">Code, lockfiles, workflows, keys</text>
 <path d="M460.0 290 L460.0 326" fill="none" stroke="#8a8a93" stroke-width="2"/>
 <rect x="620" y="200" width="240" height="90" rx="10" fill="#e6f4ee" stroke="#3f8f6f" stroke-width="1.5"/>
-<text x="740.0" y="239.0" text-anchor="middle" font-size="20" font-weight="600" fill="#1f4d3a">gcp</text>
-<text x="740.0" y="265.0" text-anchor="middle" font-size="15" fill="#2f6b53">Cloud Asset Inventory, read-only</text>
+<text x="740.0" y="239.0" text-anchor="middle" font-size="20" font-weight="600" fill="#1f4d3a">cloud</text>
+<text x="740.0" y="265.0" text-anchor="middle" font-size="15" fill="#2f6b53">Google Cloud today; AWS, Azure soon</text>
 <path d="M740.0 290 L740.0 326" fill="none" stroke="#8a8a93" stroke-width="2"/>
 <rect x="900" y="200" width="240" height="90" rx="10" fill="#e6f4ee" stroke="#3f8f6f" stroke-width="1.5"/>
 <text x="1020.0" y="239.0" text-anchor="middle" font-size="20" font-weight="600" fill="#1f4d3a">import</text>
