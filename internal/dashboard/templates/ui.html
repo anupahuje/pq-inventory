@@ -43,6 +43,12 @@
     <div class="cell-note">must change, {{.Note}}{{if .Inferred}} · <span class="nowrap">{{.Inferred}} inferred</span>{{end}}</div>
   </a>{{end}}</div>{{end}}
 
+{{define "risktiles"}}<div class="cells cells-4">{{range .}}
+  <a class="cell{{if not .Value}} cell-zero{{end}}" href="{{.URL}}">
+    <span class="badge sev sev-{{.Sev}}">{{.Label}}</span>
+    <div class="cell-value">{{.Value}}</div>
+  </a>{{end}}</div>{{end}}
+
 {{define "systems"}}<div class="cells cells-4">{{range .Systems}}
   <a class="cell{{if not .Total}} cell-zero{{end}}" {{if $.Static}}href="#findings"{{else}}href="{{.URL}}"{{end}}>
     <div class="label">{{.Label}}</div>

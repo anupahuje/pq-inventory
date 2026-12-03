@@ -3,10 +3,14 @@
 {{template "header" dict "Label" "Overview" "Title" "No inventory yet" "Sub" "Connect a source or import a file. The first run fills this page with a ranked list of where public-key cryptography is used and what to fix first."}}
 <div class="empty"><div class="empty-title">Nothing has run yet</div>Add a connection, then choose Scan now.<div class="mt-4"><a class="btn btn-primary" href="/connections">Open connections</a></div></div>
 {{else}}
-{{template "header" dict "Label" "Overview" "Title" "Cryptography risk" "Sub" .Verdict}}
-
 {{template "section" dict "N" "01" "T" "Risk"}}
-{{template "tiles" dict "Tiers" .Tiers "Factors" .Factors}}
+{{template "risktiles" .Tiers}}
+<ul class="risk-key muted small mt-2">
+  <li><b>* Critical:</b> must be replaced, and reachable from the internet (or tagged mission-critical, long-lived data or widely depended on).</li>
+  <li><b>* High:</b> must be replaced, but not exposed to the internet.</li>
+  <li><b>* Medium:</b> fine for now (a stopgap such as RSA-3072 or P-384), or no rule matched and it needs a look by hand.</li>
+  <li><b>* PQ ready:</b> already post-quantum safe. Nothing to do.</li>
+</ul>
 
 {{template "section" dict "N" "02" "T" "By system type"}}
 {{template "systems" dict "Systems" .Systems}}

@@ -295,3 +295,6 @@ a.row:hover { background: color-mix(in srgb, var(--muted) 55%, transparent); }
 .tbl-tight td.wide { min-width: 240px; }
 .tbl-tight .state { white-space: normal; align-items: baseline; }
 .tbl-tight .state .dot { position: relative; top: -1px; }
+
+.risk-key { list-style: none; padding: 0; margin-left: 0; display: grid; gap: 2px; }
+.risk-key b { color: var(--foreground); font-weight: 500; }

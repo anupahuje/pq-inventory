@@ -90,8 +90,8 @@ func TestPagesRender(t *testing.T) {
 		if w.Code != 200 {
 			t.Fatalf("status %d", w.Code)
 		}
-		mustContain(t, body, "Found 9 public-key cryptography uses", "Internet-facing", "Long-lived data", "Mission-critical", "Widely depended on",
-			"Cryptography risk", "Critical", "High", "By system type", "TLS", "IPsec", "SSH", "PKI", "Code signing", "Wi-Fi", "Identity", "Libraries",
+		mustContain(t, body, "* Critical:", "Internet-facing", "Long-lived data", "Mission-critical", "Widely depended on",
+			"Critical", "High", "By system type", "TLS", "IPsec", "SSH", "PKI", "Code signing", "Wi-Fi", "Identity", "Libraries",
 			"Prefer hybrid post-quantum key exchange", "inferred: handles customer records", `class="chip inferred"`, "label criticality=high", "load balancer lb-example-1",
 			"<polyline", "11 → 6", "example-org", "Last run failed", "Scanning", "Never run", "National Security Systems")
 		// tier 2 section holds the inference-basis finding
