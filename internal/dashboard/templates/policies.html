@@ -10,7 +10,7 @@
 
 {{template "section" dict "N" "01" "T" "Rules"}}
 <div class="stack gap-3">{{range .Rules}}
-<div class="card" id="rule-{{.ID}}"><div class="card-head"><div class="flex items-center gap-3 wrap"><span class="mono strong">{{.ID}}</span>{{template "status" .}}{{template "basisbadge" .Basis}}</div>
+<div class="card" id="rule-{{.ID}}"><div class="card-head"><div class="flex items-center gap-3 wrap"><span class="strong">{{if .Title}}{{.Title}}{{else}}{{.ID}}{{end}}</span>{{template "status" .}}{{template "basisbadge" .Basis}}</div>
   {{if .Count}}<a class="link small" href="/findings?rule={{.ID}}">{{.Count}} {{plural .Count "finding" "findings"}}</a>{{else}}<span class="muted small">no findings</span>{{end}}</div>
   <div class="card-body"><dl class="kv">
     <dt>Applies to</dt><dd>{{.Matches}}</dd>

@@ -95,7 +95,6 @@ func TestPagesRender(t *testing.T) {
 			"Prefer hybrid post-quantum key exchange", "inferred: handles customer records", `class="chip inferred"`, "label criticality=high", "load balancer lb-example-1",
 			"<polyline", "11 → 6", "example-org", "Last run failed", "Scanning", "Never run", "National Security Systems")
 		// tier 2 section holds the inference-basis finding
-		mustContain(t, body, `title="Rests partly on inference">inference</span>`)
 		if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || strings.Contains(csp, "unsafe-inline") {
 			t.Errorf("weak CSP: %q", csp)
 		}
@@ -104,7 +103,7 @@ func TestPagesRender(t *testing.T) {
 	t.Run("findings", func(t *testing.T) {
 		_, body := get(t, h, "/findings")
 		mustContain(t, body, "9 findings.", "Critical", "High", "Medium", "Post-quantum ready", "Weak even today", "Breaks with a quantum computer", "Fine for now", "Needs a manual check", "Quantum-safe", "Quantum safety",
-			">inference</span>", `href="/policies#rule-rule-at-risk"`, "<th>Why</th>", `name="system"`, `name="factor"`, `name="risk"`, `name="status"`, `name="source"`, `name="exposure"`, `name="basis"`, `name="q"`)
+			`href="/policies#rule-rule-at-risk"`, "<th>Quantum safety</th>", "You can fix", `name="system"`, `name="factor"`, `name="risk"`, `name="status"`, `name="source"`, `name="exposure"`, `name="q"`)
 		for _, f := range fs {
 			mustContain(t, body, "/findings/"+f.Asset.ID)
 		}

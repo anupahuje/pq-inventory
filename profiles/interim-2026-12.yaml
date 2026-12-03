@@ -23,6 +23,7 @@ description: >
   key exchange is expected.
 rules:
   - id: ike-deprecated-groups
+    title: "Use current IKE Diffie-Hellman groups"
     match:
       algorithm: [DH-1024-160, DH-2048-224, DH-2048-256]
     status: legacy
@@ -31,6 +32,7 @@ rules:
     note: RFC 5114 groups with small subgroups. Remove them from every IKE proposal.
 
   - id: weak-classical
+    title: "Meet today's minimum key sizes"
     match:
       family: [RSA, DSA, DH]
       max_bits: 2047
@@ -40,6 +42,7 @@ rules:
     note: Already disallowed for classical reasons, independent of the quantum timeline.
 
   - id: tls-1.3
+    title: "TLS 1.3"
     match:
       algorithm: [TLS-1.3]
     status: pq-ready
@@ -48,6 +51,7 @@ rules:
     note: The protocol version the advisory asks for. Post-quantum protection depends on the key exchange group, which is classified separately.
 
   - id: old-tls
+    title: "Retire TLS 1.1 and older"
     match:
       algorithm: [TLS-1.0, TLS-1.1, SSL-3.0]
     status: legacy
@@ -56,6 +60,7 @@ rules:
     note: Below TLS 1.2. The advisory asks to record such servers in the mitigation plan.
 
   - id: tls-1.2
+    title: "TLS 1.2 as a stopgap"
     match:
       algorithm: [TLS-1.2]
     status: stopgap
@@ -64,6 +69,7 @@ rules:
     note: Post-quantum key exchange is only available in TLS 1.3.
 
   - id: pre-standard-kyber
+    title: "Use standard ML-KEM instead of draft Kyber"
     match:
       algorithm: [X25519Kyber768Draft00]
     status: legacy
@@ -72,6 +78,7 @@ rules:
     note: Pre-standard Kyber codepoint. Clients are removing it; move to X25519MLKEM768.
 
   - id: pq-standard
+    title: "Standard post-quantum key exchange"
     match:
       algorithm: [X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, mlkem768x25519,
                   ML-KEM-512, ML-KEM-768, ML-KEM-1024, ML-DSA-44, ML-DSA-65, ML-DSA-87,
@@ -82,6 +89,7 @@ rules:
     note: For hybrids, post-quantum protection comes from the ML-KEM component.
 
   - id: xwing
+    title: "X-Wing hybrid key exchange"
     match:
       algorithm: [X-Wing]
     status: pq-ready
@@ -90,6 +98,7 @@ rules:
     note: Post-quantum through its ML-KEM-768 component. Not named in the NSA advisory or a NIST standard; classified by inference.
 
   - id: ike-hybrid
+    title: "Post-quantum hybrid IKE"
     match:
       family: [hybrid-KEM]
     status: pq-ready
@@ -98,6 +107,7 @@ rules:
     note: IKEv2 hybrid (classical group plus ML-KEM as an additional key exchange). Post-quantum protection comes from the ML-KEM component; the IKEv2 ML-KEM codepoints are in the IANA registry, the document is still a draft in the RFC Editor queue.
 
   - id: pq-nonstandard-hybrid
+    title: "Prefer standard ML-KEM hybrids"
     match:
       algorithm: [sntrup761x25519]
     status: stopgap
@@ -108,6 +118,7 @@ rules:
       algorithm. Prefer mlkem768x25519-sha256 (OpenSSH 9.9+).
 
   - id: ecc-not-approved
+    title: "Move to P-384 or post-quantum key exchange and signatures"
     match:
       algorithm: [ECDSA-P256, ECDH-P256, X25519, X448, Ed25519, Ed448, ECDSA-secp256k1]
     status: at-risk
@@ -118,6 +129,7 @@ rules:
     rationale_source: "Filippo Valsorda, 'What to Make of the NSA Advisory' (2026-12-02) https://words.filippo.io/nsa-advisory/"
 
   - id: pairing-based
+    title: "Plan a replacement for pairing-based cryptography"
     match:
       family: [pairing]
     status: at-risk
@@ -125,6 +137,7 @@ rules:
     source: "NSA PP-26-4956 p.1: pairing-based cryptography is not approved https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
 
   - id: cnsa1-dh
+    title: "Diffie-Hellman 3072+ as a stopgap"
     match:
       family: [DH]
       min_bits: 3072
@@ -134,6 +147,7 @@ rules:
     note: Classical, so still quantum-vulnerable. Pair it with ML-KEM (RFC 9370) and plan the move to CNSA 2.0.
 
   - id: nsa-nonapproved
+    title: "Move off DSA and small Diffie-Hellman groups"
     match:
       family: [DSA, DH]
     status: at-risk
@@ -142,6 +156,7 @@ rules:
     note: CNSA 1.0 allows DH only with a 3072-bit or larger modulus (p.7).
 
   - id: rsa-2048
+    title: "Move RSA-2048 to RSA-3072+ or post-quantum"
     match:
       family: [RSA]
       min_bits: 2048
@@ -152,6 +167,7 @@ rules:
     note: Quantum-vulnerable and below the advisory's base size. Acceptable only for legacy compatibility.
 
   - id: p521-ambiguous
+    title: "P-521 as a stopgap"
     match:
       algorithm: [ECDSA-P521, ECDH-P521]
     status: stopgap
@@ -160,6 +176,7 @@ rules:
     note: The advisory is ambiguous about P-521. Treated as a stopgap; prefer P-384 for CNSA 1.0.
 
   - id: classical-stopgap
+    title: "RSA-3072+ and P-384 as stopgaps"
     match:
       algorithm: [ECDSA-P384, ECDH-P384]
       family: [RSA]
@@ -170,6 +187,7 @@ rules:
     note: Still quantum-vulnerable (harvest now, decrypt later). Acceptable while you migrate to ML-KEM / ML-DSA.
 
   - id: rsa-unknown-size
+    title: "Confirm the RSA key size"
     match:
       algorithm: [RSA]
     status: at-risk
@@ -183,6 +201,7 @@ rules:
   # assigns a status to a library version, so all three rest on inference.
   # The per-library version claim is cited in each finding (table_source).
   - id: library-classical-only
+    title: "Upgrade to a post-quantum capable library"
     match:
       algorithm: [classical-only-library]
     status: stopgap
@@ -196,6 +215,7 @@ rules:
       that a non-approved algorithm is in use.
 
   - id: library-pq-capable
+    title: "Post-quantum capable library"
     match:
       algorithm: [pq-capable-library]
     status: pq-ready
@@ -205,6 +225,7 @@ rules:
       The version can do post-quantum cryptography. That is a capability only: configuration and the calling code decide whether ML-KEM or ML-DSA is used. Findings from the other collectors show what is actually negotiated or signed.
 
   - id: library-pq-unknown
+    title: "Check the library's post-quantum support"
     match:
       algorithm: [library-pq-unknown]
     status: unknown

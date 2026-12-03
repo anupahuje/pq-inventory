@@ -177,3 +177,14 @@ func TestIKEGroupsClassified(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryRuleHasATitle(t *testing.T) {
+	for _, n := range BuiltinNames() {
+		p := mustLoad(t, n)
+		for _, r := range p.Rules {
+			if strings.TrimSpace(r.Title) == "" {
+				t.Errorf("%s: rule %s has no title", n, r.ID)
+			}
+		}
+	}
+}

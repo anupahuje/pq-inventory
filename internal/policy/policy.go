@@ -51,6 +51,7 @@ type Match struct {
 // Rule is one profile rule.
 type Rule struct {
 	ID     string `yaml:"id" json:"id"`
+	Title  string `yaml:"title,omitempty" json:"title,omitempty"` // what the rule asks for, in plain words
 	Match  Match  `yaml:"match" json:"match"`
 	Status Status `yaml:"status" json:"status"`
 	Basis  Basis  `yaml:"basis" json:"basis"`
@@ -199,11 +200,12 @@ func (m Match) matches(a asset.CryptoAsset) bool {
 
 // Classification is the outcome of applying a profile to one asset.
 type Classification struct {
-	Status Status `json:"status"`
-	Basis  Basis  `json:"basis,omitempty"`
-	RuleID string `json:"rule_id,omitempty"`
-	Source string `json:"source,omitempty"`
-	Note   string `json:"note,omitempty"`
+	Status    Status `json:"status"`
+	Basis     Basis  `json:"basis,omitempty"`
+	RuleID    string `json:"rule_id,omitempty"`
+	RuleTitle string `json:"rule_title,omitempty"`
+	Source    string `json:"source,omitempty"`
+	Note      string `json:"note,omitempty"`
 
 	Rationale       string `json:"rationale,omitempty"`
 	RationaleBasis  Basis  `json:"rationale_basis,omitempty"`
@@ -215,7 +217,7 @@ type Classification struct {
 func (p *Profile) Classify(a asset.CryptoAsset) Classification {
 	for _, r := range p.Rules {
 		if r.Match.matches(a) {
-			return Classification{Status: r.Status, Basis: r.Basis, RuleID: r.ID, Source: r.Source, Note: r.Note,
+			return Classification{Status: r.Status, Basis: r.Basis, RuleID: r.ID, RuleTitle: r.Title, Source: r.Source, Note: r.Note,
 				Rationale: r.Rationale, RationaleBasis: r.RationaleBasis, RationaleSource: r.RationaleSource}
 		}
 	}

@@ -219,7 +219,8 @@ a.cell:hover { background: color-mix(in srgb, var(--muted) 60%, var(--card)); }
 .tbl tr:last-child td { border-bottom: 0; }
 .tbl tbody tr:hover td { background: color-mix(in srgb, var(--muted) 55%, transparent); }
 .tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
-.tbl td.wide { min-width: 280px; width: 40%; }
+.tbl td.wide { min-width: 240px; overflow-wrap: anywhere; }
+.tbl td.risk-cell { width: 180px; }
 .tbl a.t-title { font-weight: 500; text-decoration: none; }
 .tbl a.t-title:hover { text-decoration: underline; text-underline-offset: 3px; }
 .tbl .sub { color: var(--muted-foreground); font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }

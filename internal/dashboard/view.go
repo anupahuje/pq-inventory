@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mvdmanish4/pq-inventory/internal/asset"
@@ -195,6 +196,23 @@ var risks = []struct{ Value, Label, Note, Sev string }{
 	{"ready", "Post-quantum ready", "already safe, nothing to do", "ok"},
 }
 
+// ruleTitles maps rule IDs to titles across the built-in profiles, the
+// default profile winning where IDs repeat.
+var ruleTitles = sync.OnceValue(func() map[string]string {
+	out := map[string]string{}
+	names := append([]string{policy.DefaultProfile}, policy.BuiltinNames()...)
+	for _, n := range names {
+		if p, err := policy.Load(n); err == nil {
+			for _, r := range p.Rules {
+				if _, ok := out[r.ID]; !ok && r.Title != "" {
+					out[r.ID] = r.Title
+				}
+			}
+		}
+	}
+	return out
+})
+
 // fixedBy says whether the owner can change the cryptography themselves or
 // a provider controls it: TLS terminated by a managed platform, and
 // certificate authorities' intermediate and root certificates.
@@ -363,6 +381,9 @@ func viewOf(f policy.Finding) findingView {
 	}
 	v.SystemLabel = systemLabel(v.System)
 	v.FixedBy, v.Provider = fixedBy(a)
+	if v.C.RuleID != "" && v.C.RuleTitle == "" {
+		v.C.RuleTitle = ruleTitles()[v.C.RuleID] // snapshots stored before rules had titles
+	}
 	v.ReasonInferred = c.Basis == policy.BasisGuidance && c.Rationale != "" && c.RationaleBasis == policy.BasisInference
 	v.AnyInference = c.Basis == policy.BasisInference || c.RationaleBasis == policy.BasisInference
 	if a.KeyBits > 0 {
@@ -527,7 +548,6 @@ func selects(f filter, all []findingView) []selectView {
 			{Value: "unknown", Label: "Needs a manual check"}, {Value: "pq-ready", Label: "Quantum-safe"}}),
 		sel("source", "Source", f.Source, sources),
 		sel("exposure", "Exposure", f.Exposure, []opt{{Value: "internet", Label: "Internet"}, {Value: "internal", Label: "Internal"}, {Value: "unknown", Label: "Unknown"}}),
-		sel("basis", "Basis (guidance or inference)", f.Basis, []opt{{Value: "guidance", Label: "Guidance"}, {Value: "inference", Label: "Inference (status or reason)"}}),
 	}
 }
 
@@ -561,22 +581,22 @@ type sparkView struct {
 }
 
 type overviewView struct {
-	Empty      bool
-	Verdict    string
-	Generated  string
-	Profile    report.ProfileInfo
-	Applic     string
-	Tiers      []tile
-	Factors    []tile
-	Systems    []systemCell
-	Other      int
+	Empty        bool
+	Verdict      string
+	Generated    string
+	Profile      report.ProfileInfo
+	Applic       string
+	Tiers        []tile
+	Factors      []tile
+	Systems      []systemCell
+	Other        int
 	Critical     []findingView
 	CriticalMore int
 	High         []findingView
 	HighMore     int
-	Spark      sparkView
-	Conns      []connView
-	NotesCount int
+	Spark        sparkView
+	Conns        []connView
+	NotesCount   int
 }
 
 const overviewRows = 8
@@ -992,7 +1012,7 @@ func buildTLS(r *report.Report) tlsView {
 // ---- policies ----
 
 type ruleView struct {
-	ID, Matches                     string
+	ID, Title, Matches              string
 	StatusLabel, StatusState, Basis string
 	Source, Note                    string
 	Rationale, RationaleBasis       string
@@ -1045,7 +1065,7 @@ func buildPolicies(p *policy.Profile, r *report.Report) policiesView {
 		}
 	}
 	for _, ru := range p.Rules {
-		v.Rules = append(v.Rules, ruleView{ID: ru.ID, Matches: describeMatch(ru.Match),
+		v.Rules = append(v.Rules, ruleView{ID: ru.ID, Title: ru.Title, Matches: describeMatch(ru.Match),
 			StatusLabel: statusLabel(ru.Status), StatusState: statusState(ru.Status), Basis: string(ru.Basis),
 			Source: ru.Source, Note: strings.TrimSpace(ru.Note), Rationale: strings.TrimSpace(ru.Rationale),
 			RationaleBasis: string(ru.RationaleBasis), RationaleSource: ru.RationaleSource, Count: count[ru.ID]})

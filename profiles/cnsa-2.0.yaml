@@ -12,6 +12,7 @@ description: >
   CNSA never approved it.
 rules:
   - id: ike-deprecated-groups
+    title: "Use current IKE Diffie-Hellman groups"
     match:
       algorithm: [DH-1024-160, DH-2048-224, DH-2048-256]
     status: legacy
@@ -20,6 +21,7 @@ rules:
     note: RFC 5114 groups with small subgroups. Remove them from every IKE proposal.
 
   - id: weak-classical
+    title: "Meet today's minimum key sizes"
     match:
       family: [RSA, DSA, DH]
       max_bits: 2047
@@ -28,6 +30,7 @@ rules:
     source: "NIST SP 800-131A Rev. 2 https://csrc.nist.gov/pubs/sp/800/131/a/r2/final"
 
   - id: tls-1.3
+    title: "TLS 1.3"
     match:
       algorithm: [TLS-1.3]
     status: pq-ready
@@ -36,6 +39,7 @@ rules:
     note: The protocol version the advisory asks for. Post-quantum protection depends on the key exchange group, which is classified separately.
 
   - id: old-tls
+    title: "Use TLS 1.3 only"
     match:
       algorithm: [TLS-1.0, TLS-1.1, SSL-3.0, TLS-1.2]
     status: at-risk
@@ -44,6 +48,7 @@ rules:
     note: TLS 1.2 with CNSA 1.0 suites is the advisory's fallback where TLS 1.3 is not possible.
 
   - id: cnsa2-approved
+    title: "CNSA 2.0 algorithms"
     match:
       algorithm: [ML-KEM-1024, ML-DSA-87, SecP384r1MLKEM1024, ECDH-P384+ML-KEM-1024, ECDH-P521+ML-KEM-1024,
                   DH-3072+ML-KEM-1024, DH-4096+ML-KEM-1024, DH-6144+ML-KEM-1024, DH-8192+ML-KEM-1024]
@@ -53,6 +58,7 @@ rules:
     note: For hybrids (SecP384r1MLKEM1024, IKEv2 RFC 9370 base+ML-KEM-1024), CNSA 2.0 compliance comes from the ML-KEM-1024 component.
 
   - id: stateful-hash-code-signing
+    title: "LMS or XMSS for code signing"
     match:
       algorithm: [LMS, XMSS]
       usage: [code-signing]
@@ -61,6 +67,7 @@ rules:
     source: "NSA PP-26-4956 p.6, Table I: LMS and XMSS allowed for signing firmware and software https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
 
   - id: stateful-hash-other
+    title: "LMS or XMSS outside code signing"
     match:
       algorithm: [LMS, XMSS]
     status: stopgap
@@ -69,6 +76,7 @@ rules:
     note: Use ML-DSA-87 for general-purpose signatures.
 
   - id: pq-below-cnsa2
+    title: "Move up to ML-KEM-1024 and ML-DSA-87"
     match:
       algorithm: [ML-KEM-512, ML-KEM-768, ML-DSA-44, ML-DSA-65, X25519MLKEM768,
                   SecP256r1MLKEM768, mlkem768x25519, SLH-DSA, sntrup761x25519]
@@ -78,6 +86,7 @@ rules:
     note: Post-quantum, but not a CNSA 2.0 parameter set. Move to ML-KEM-1024 / ML-DSA-87.
 
   - id: xwing
+    title: "X-Wing hybrid key exchange"
     match:
       algorithm: [X-Wing]
     status: stopgap
@@ -86,6 +95,7 @@ rules:
     note: Uses ML-KEM-768, below the CNSA 2.0 parameter set (ML-KEM-1024).
 
   - id: hybrid-below-cnsa2
+    title: "Move up to ML-KEM-1024 hybrids"
     match:
       family: [hybrid-KEM]
     status: stopgap
@@ -94,6 +104,7 @@ rules:
     note: Hybrid with a post-quantum component below CNSA 2.0 (ML-KEM-768) or a classical part outside CNSA 1.0. Move to P-384 plus ML-KEM-1024.
 
   - id: cnsa1-interim
+    title: "CNSA 1.0 algorithms as an interim step"
     match:
       algorithm: [ECDSA-P384, ECDH-P384]
       family: [RSA, DH]
@@ -103,6 +114,7 @@ rules:
     source: "NSA PP-26-4956 p.7, Table II (CNSA 1.0: P-384, RSA and DH with 3072-bit minimum) and p.4 (CNSA 1.0 as interim) https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
 
   - id: p521-ambiguous
+    title: "P-521 as a stopgap"
     match:
       algorithm: [ECDSA-P521, ECDH-P521]
     status: stopgap
@@ -111,6 +123,7 @@ rules:
     note: The advisory is ambiguous about P-521. Prefer P-384 for CNSA 1.0.
 
   - id: not-cnsa
+    title: "Move to CNSA 2.0 algorithms"
     match:
       family: [RSA, ECDSA, ECDH, EdDSA, DSA, DH, pairing]
       algorithm: [X25519Kyber768Draft00]
@@ -127,6 +140,7 @@ rules:
   # assigns a status to a library version, so all three rest on inference.
   # The per-library version claim is cited in each finding (table_source).
   - id: library-classical-only
+    title: "Upgrade to a post-quantum capable library"
     match:
       algorithm: [classical-only-library]
     status: stopgap
@@ -140,6 +154,7 @@ rules:
       that a non-approved algorithm is in use.
 
   - id: library-pq-capable
+    title: "Post-quantum capable library"
     match:
       algorithm: [pq-capable-library]
     status: stopgap
@@ -149,6 +164,7 @@ rules:
       The version can do post-quantum cryptography, but the library table records the first version with any ML-KEM or ML-DSA parameter set, or with a default hybrid built on ML-KEM-768. It does not establish that ML-KEM-1024 and ML-DSA-87 are available or configured, which CNSA 2.0 requires. Confirm the parameter sets in use.
 
   - id: library-pq-unknown
+    title: "Check the library's post-quantum support"
     match:
       algorithm: [library-pq-unknown]
     status: unknown

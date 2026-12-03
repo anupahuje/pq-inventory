@@ -33,7 +33,7 @@
     <div class="row-meta"><span class="mono">{{.F.Algorithm}}</span> · <span class="mono">{{.F.Location}}</span> · {{.F.SystemLabel}}</div>
     {{template "factors" .F.Factors}}
   </div>
-  <div class="row-end">{{template "fixedby" .F}}{{template "status" .F}}{{if .F.AnyInference}}<span class="badge conf-dashed" title="Rests partly on inference">inference</span>{{end}}<span aria-hidden="true">→</span></div>
+  <div class="row-end">{{template "fixedby" .F}}{{template "status" .F}}<span aria-hidden="true">→</span></div>
 </a>{{end}}
 
 {{define "tiles"}}<div class="cells cells-5">{{range .Tiers}}
@@ -96,7 +96,7 @@
   <dt>Quantum safety</dt><dd>{{template "status" .}}</dd>
   <dt>Status rests on</dt><dd>{{template "basisbadge" .Basis}}{{if eq .Basis "inference"}} <span class="muted">This status is an inference, not published guidance.</span>{{end}}</dd>
   {{if .C.Source}}<dt>Citation</dt><dd>{{.C.Source}}</dd>{{end}}
-  {{if .C.RuleID}}<dt>Rule</dt><dd><span class="mono">{{.C.RuleID}}</span> <span class="muted">· listed with its source on the Policies page</span></dd>{{end}}
+  {{if .C.RuleID}}<dt>Policy</dt><dd>{{if .C.RuleTitle}}{{.C.RuleTitle}} <span class="muted mono">({{.C.RuleID}})</span>{{else}}<span class="mono">{{.C.RuleID}}</span>{{end}} <span class="muted">· listed with its source on the Policies page</span></dd>{{end}}
   {{if .C.Note}}<dt>Note</dt><dd>{{.C.Note}}</dd>{{end}}
 </dl></div></div>
 {{if .C.Rationale}}<div class="callout mt-3{{if eq (printf "%s" .C.RationaleBasis) "inference"}} callout-dashed{{end}}">
