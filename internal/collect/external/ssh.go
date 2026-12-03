@@ -55,9 +55,8 @@ var pqSSHKex = map[string]bool{
 // readKexInit connects, exchanges version banners and reads the server's
 // KEXINIT. It sends only a version banner and closes: no key exchange, no
 // authentication.
-func readKexInit(ctx context.Context, addr string, timeout time.Duration) (*KexInit, error) {
-	d := net.Dialer{Timeout: timeout}
-	conn, err := d.DialContext(ctx, "tcp", addr)
+func (s *Scanner) readKexInit(ctx context.Context, addr string, timeout time.Duration) (*KexInit, error) {
+	conn, err := s.dial(ctx, addr)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +140,7 @@ var errGotKey = errors.New("host key captured")
 
 // fetchHostKey completes key exchange with the given host key algorithm and
 // returns the server's public host key. It aborts before authentication.
-func fetchHostKey(ctx context.Context, addr, algo string, timeout time.Duration) (ssh.PublicKey, error) {
+func (s *Scanner) fetchHostKey(ctx context.Context, addr, algo string, timeout time.Duration) (ssh.PublicKey, error) {
 	var got ssh.PublicKey
 	cfg := &ssh.ClientConfig{
 		User:              "pq-inventory",
@@ -152,8 +151,7 @@ func fetchHostKey(ctx context.Context, addr, algo string, timeout time.Duration)
 			return errGotKey
 		},
 	}
-	d := net.Dialer{Timeout: timeout}
-	conn, err := d.DialContext(ctx, "tcp", addr)
+	conn, err := s.dial(ctx, addr)
 	if err != nil {
 		return nil, err
 	}
@@ -207,7 +205,7 @@ func hostKeyProbes(advertised []string) []string {
 
 func (s *Scanner) scanSSH(ctx context.Context, host, port string, exp asset.Exposure, emit func(asset.CryptoAsset)) error {
 	addr := net.JoinHostPort(host, port)
-	ki, err := readKexInit(ctx, addr, s.Timeout)
+	ki, err := s.readKexInit(ctx, addr, s.Timeout)
 	if err != nil {
 		return err
 	}
@@ -256,7 +254,7 @@ func (s *Scanner) scanSSH(ctx context.Context, host, port string, exp asset.Expo
 	}
 
 	for _, algo := range hostKeyProbes(ki.HostKeyAlgos) {
-		key, err := fetchHostKey(ctx, addr, algo, s.Timeout)
+		key, err := s.fetchHostKey(ctx, addr, algo, s.Timeout)
 		alg, bits := asset.Normalize(algo, 0), 0
 		fp := ""
 		conf := asset.ConfidenceMedium

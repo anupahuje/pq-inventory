@@ -65,8 +65,14 @@ func TestTLSNegotiatesHybrid(t *testing.T) {
 	if find(got, asset.UsageKeyExchange, "accepted") == nil {
 		t.Fatal("classical groups the server also accepts should be listed")
 	}
-	if find(got, asset.UsageProtocol, "") != nil {
-		t.Fatal("TLS 1.3 server should not get a protocol finding")
+	sum := find(got, asset.UsageProtocol, "endpoint-summary")
+	if sum == nil || sum.Algorithm != "TLS-1.3" || sum.Attributes["tls13_supported"] != "true" {
+		t.Fatalf("want a TLS-1.3 endpoint summary, got %+v", sum)
+	}
+	for _, a := range got {
+		if a.Usage == asset.UsageProtocol && a.Algorithm != "TLS-1.3" {
+			t.Fatalf("TLS 1.3 server should not get an old-protocol finding: %+v", a)
+		}
 	}
 	if c := find(got, asset.UsageCertificate, ""); c == nil || c.Fingerprint == "" {
 		t.Fatal("leaf certificate with fingerprint expected")

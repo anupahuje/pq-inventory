@@ -1,5 +1,12 @@
 # Fallback recipes, used when no source-specific recipe matches.
 recipes:
+  - id: no-action-any
+    match: {status: [pq-ready], usage: [key-exchange, signature, certificate, key-wrap, host-key, token-signing, code-signing, protocol]}
+    action: none
+    title: No change needed
+    steps:
+      - "{algorithm} is post-quantum. Keep it, and remove classical-only options when your clients allow it."
+
   - id: generic-legacy
     match: {status: [legacy]}
     action: upgrade

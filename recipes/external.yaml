@@ -14,8 +14,37 @@ recipes:
     references:
       - https://www.rfc-editor.org/rfc/rfc7517#section-9.3
 
+  - id: tls-13-endpoint
+    match: {source: [external], usage: [protocol], algorithm: [TLS-1.3]}
+    action: none
+    title: TLS 1.3 is the highest version; see the key exchange findings for this endpoint
+    steps:
+      - "{location} negotiates TLS 1.3, the version the advisory asks for. Whether it is post-quantum depends on the key exchange group, reported separately."
+
+  - id: saml-signing-certificate
+    match: {source: [external], usage: [certificate], attr: {saml_role: "*"}}
+    action: certificates-pki
+    title: Plan a new SAML {algorithm} signing certificate and coordinate the rollover with every relying party
+    steps:
+      - "The SAML metadata at {location} publishes a {algorithm} certificate (expires {not_after})."
+      - "SAML certificates are usually self-signed and changed by publishing a second key in metadata before switching. Add an RSA-3072+ or P-384 key, let partners refresh metadata, then retire the old one."
+      - "ML-DSA in XML Signature is not standardized yet: record the identity provider in the mitigation plan and ask the vendor for its roadmap."
+    references:
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: saml-signature-method
+    match: {source: [external], attr: {role: ["saml-signature-method"]}, status: [at-risk, legacy, unknown, stopgap]}
+    action: cannot-fix-yet
+    title: SAML signatures use {algorithm}; ask the identity provider for its post-quantum roadmap
+    steps:
+      - "The SAML entity at {location} signs with {algorithm}. Move to RSA-3072+ or ECDSA P-384 now where the identity provider allows it."
+      - "There is no standard post-quantum XML Signature algorithm yet. Record it in the mitigation plan."
+    references:
+      - https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors
+
+  # Protocol findings are left out: TLS-1.3 has its own recipes per source.
   - id: no-action
-    match: {status: [pq-ready]}
+    match: {status: [pq-ready], usage: [key-exchange, signature, certificate, key-wrap, host-key, token-signing, code-signing]}
     action: none
     title: No change needed
     steps:
@@ -103,6 +132,18 @@ recipes:
       - "If a hosting platform, CDN or managed load balancer terminates TLS for you, this setting is the provider's: record it in the mitigation plan and ask the provider (see the vendor questions reference)."
     references:
       - https://www.rfc-editor.org/rfc/rfc8996
+
+  - id: tls12-not-cnsa
+    match: {source: [external], usage: [protocol], algorithm: [TLS-1.2], attr: {cnsa1_tls12_compliant: ["false"]}}
+    action: tls-config
+    title: Enable TLS 1.3 on {location}, and limit TLS 1.2 to CNSA 1.0 suites meanwhile
+    steps:
+      - "Post-quantum key exchange exists only in TLS 1.3. Enable it: nginx ssl_protocols TLSv1.2 TLSv1.3; Apache SSLProtocol -all +TLSv1.2 +TLSv1.3."
+      - "Where TLS 1.2 must stay, allow only the CNSA 1.0 suites (RFC 9151): TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384 or TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 with P-384, or DHE with 3072-bit groups. nginx: ssl_ciphers ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384; ssl_ecdh_curve secp384r1."
+      - "If TLS 1.3 is not possible, record the server in the mitigation plan (PP-26-4956 p.2)."
+    references:
+      - https://www.rfc-editor.org/rfc/rfc9151
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
 
   - id: tls-enable-13
     match: {source: [external], usage: [protocol]}

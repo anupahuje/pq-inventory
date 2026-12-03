@@ -10,6 +10,7 @@ import (
 	"io"
 	"math/big"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/mvdmanish4/pq-inventory/internal/asset"
@@ -63,12 +64,41 @@ func (s *Scanner) getJSON(ctx context.Context, url string, v any) error {
 }
 
 func (s *Scanner) scanJWKS(ctx context.Context, host string, exp asset.Exposure, emit func(asset.CryptoAsset)) error {
+	base := "https://" + host
+	return s.scanOIDC(ctx, base+"/.well-known/openid-configuration", base+"/.well-known/jwks.json", base, exp, emit)
+}
+
+// scanJWKSURL probes an explicit URL: an OIDC discovery document (a URL
+// containing "openid-configuration") or a JWKS document.
+func (s *Scanner) scanJWKSURL(ctx context.Context, raw string, exp asset.Exposure, emit func(asset.CryptoAsset)) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http" {
+		return fmt.Errorf("invalid JWKS URL %q", raw)
+	}
+	base := u.Scheme + "://" + u.Host
+	if strings.Contains(u.Path, "openid-configuration") {
+		return s.scanOIDC(ctx, raw, "", base, exp, emit)
+	}
+	return s.scanOIDC(ctx, "", raw, base, exp, emit)
+}
+
+// scanOIDC reads the discovery document (OpenID Connect Discovery 1.0
+// section 4) when there is one, then the JWKS it names or the fallback.
+func (s *Scanner) scanOIDC(ctx context.Context, discoveryURL, fallbackJWKS, base string, exp asset.Exposure, emit func(asset.CryptoAsset)) error {
 	var cfg oidcConfig
-	jwksURL := ""
-	if err := s.getJSON(ctx, "https://"+host+"/.well-known/openid-configuration", &cfg); err == nil && cfg.JWKSURI != "" {
-		jwksURL = cfg.JWKSURI
-	} else {
-		jwksURL = "https://" + host + "/.well-known/jwks.json"
+	jwksURL := fallbackJWKS
+	if discoveryURL != "" {
+		if err := s.getJSON(ctx, discoveryURL, &cfg); err != nil {
+			cfg = oidcConfig{}
+			if fallbackJWKS == "" {
+				return err
+			}
+		} else if strings.HasPrefix(cfg.JWKSURI, "https://") || strings.HasPrefix(cfg.JWKSURI, "http://") {
+			jwksURL = cfg.JWKSURI
+		}
+	}
+	if jwksURL == "" {
+		return fmt.Errorf("%s: no jwks_uri", discoveryURL)
 	}
 	var raw struct {
 		Keys []json.RawMessage `json:"keys"`
@@ -76,15 +106,80 @@ func (s *Scanner) scanJWKS(ctx context.Context, host string, exp asset.Exposure,
 	if err := s.getJSON(ctx, jwksURL, &raw); err != nil {
 		return err
 	}
-	for _, a := range JWKSAssets(jwksURL, raw.Keys, cfg.IDTokenAlgs, exp) {
+	product := "Token issuer " + valueOr(cfg.Issuer, base)
+	keys := JWKSAssets(jwksURL, raw.Keys, cfg.IDTokenAlgs, exp)
+	all := keys
+	if len(cfg.IDTokenAlgs) > 0 {
+		all = append(all, IDTokenAlgAssets(discoveryURL, cfg.IDTokenAlgs, keys, exp)...)
+	}
+	for _, a := range all {
 		// Every service that accepts these tokens depends on these keys.
 		a.AddTag(asset.TagWidelyDependedOn, "inferred: token issuer keys")
 		if a.Product == "" {
-			a.Product = "Token issuer " + valueOr(cfg.Issuer, "https://"+host)
+			a.Product = product
 		}
 		emit(a)
 	}
 	return nil
+}
+
+// IDTokenAlgAssets turns id_token_signing_alg_values_supported (OpenID
+// Connect Discovery 1.0 section 3) into one identity asset per public-key
+// algorithm the issuer says it may sign ID tokens with. Symmetric (HS*)
+// algorithms and "none" are not public-key cryptography and are left out.
+// keys are the assets of the issuer's JWKS: they give RSA algorithms a key
+// size (the smallest published RSA signing key) and say whether a key of
+// that family is published at all.
+func IDTokenAlgAssets(discoveryURL string, algs []string, keys []asset.CryptoAsset, exp asset.Exposure) []asset.CryptoAsset {
+	rsaBits := 0
+	families := map[string]bool{}
+	for _, k := range keys {
+		if k.Usage != asset.UsageTokenSigning {
+			continue
+		}
+		families[asset.Family(k.Algorithm)] = true
+		if asset.Family(k.Algorithm) == "RSA" && k.KeyBits > 0 && (rsaBits == 0 || k.KeyBits < rsaBits) {
+			rsaBits = k.KeyBits
+		}
+	}
+	var out []asset.CryptoAsset
+	seen := map[string]bool{}
+	for _, raw := range algs {
+		alg := strings.TrimSpace(raw)
+		up := strings.ToUpper(alg)
+		if alg == "" || seen[up] || up == "NONE" || strings.HasPrefix(up, "HS") {
+			continue
+		}
+		seen[up] = true
+		bits := 0
+		if strings.HasPrefix(up, "RS") || strings.HasPrefix(up, "PS") {
+			bits = rsaBits
+		}
+		name := asset.Normalize(alg, bits)
+		published := families[asset.Family(name)]
+		conf := asset.ConfidenceMedium
+		obs := fmt.Sprintf("The issuer's discovery document lists %s as an ID token signing algorithm (%s)", alg, name)
+		if published {
+			obs += ", and its JWKS publishes a key of that family."
+		} else {
+			conf = asset.ConfidenceLow
+			obs += ". Its JWKS publishes no key of that family, so it may be advertised but unused."
+		}
+		a := asset.CryptoAsset{
+			Source: asset.SourceExternal, Location: discoveryURL + "#id_token_signing_alg=" + alg,
+			Usage: asset.UsageTokenSigning, Algorithm: name, KeyBits: bits, Exposure: exp, Confidence: conf,
+			Evidence: asset.Evidence{Observed: obs},
+			Attributes: map[string]string{
+				"system_type":   asset.SystemIdentity,
+				"role":          "id-token-signing-alg",
+				"jwt_alg":       alg,
+				"key_published": fmt.Sprint(published),
+			},
+		}
+		a.Finalize()
+		out = append(out, a)
+	}
+	return out
 }
 
 // JWKSAssets turns raw JWKs into assets. Pure, so it is unit-tested,

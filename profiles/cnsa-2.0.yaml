@@ -27,6 +27,14 @@ rules:
     basis: guidance
     source: "NIST SP 800-131A Rev. 2 https://csrc.nist.gov/pubs/sp/800/131/a/r2/final"
 
+  - id: tls-1.3
+    match:
+      algorithm: [TLS-1.3]
+    status: pq-ready
+    basis: guidance
+    source: "NSA PP-26-4956 p.2: move TLS services to TLS 1.3 https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
+    note: The protocol version the advisory asks for. Post-quantum protection depends on the key exchange group, which is classified separately.
+
   - id: old-tls
     match:
       algorithm: [TLS-1.0, TLS-1.1, SSL-3.0, TLS-1.2]
