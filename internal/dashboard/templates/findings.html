@@ -10,15 +10,14 @@
 </form>
 <p class="muted small mb-3">{{if .Active}}{{.Matched}} of {{.Total}} findings match.{{else}}{{.Total}} findings.{{end}}{{if .Truncated}} Showing the first {{.Shown}}: narrow the filters to see the rest.{{end}}</p>
 {{if .Rows}}
-<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Risk</th><th>Finding</th><th>System</th><th>Who fixes it</th><th>What to do</th><th>Why</th><th>Factors</th></tr></thead><tbody>
+<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Risk</th><th>Finding</th><th>Why</th><th>System</th><th>What to do</th><th>Who fixes it</th></tr></thead><tbody>
 {{range .Rows}}<tr>
-  <td>{{template "tier" .}}</td>
+  <td class="risk-cell">{{template "tier" .}}{{if .Factors}}<div class="mt-1">{{template "factors-compact" .Factors}}</div>{{end}}</td>
   <td class="wide"><a class="t-title" href="{{.URL}}">{{.Title}}</a><div class="sub mono">{{.Algorithm}}{{if .Size}} · {{.Size}}{{end}} · {{.Location}}</div></td>
-  <td class="nowrap">{{.SystemLabel}}</td>
-  <td class="nowrap">{{if eq .FixedBy "provider"}}<span title="{{.Provider}} controls this">Provider</span><div class="sub">{{.Provider}}</div>{{else}}You{{end}}</td>
-  <td>{{template "status" .}}</td>
   <td>{{template "rulelink" .}}</td>
-  <td>{{if .Factors}}{{template "factors-compact" .Factors}}{{else}}<span class="muted">none</span>{{end}}</td>
+  <td class="nowrap">{{.SystemLabel}}</td>
+  <td>{{template "status" .}}</td>
+  <td class="nowrap">{{if eq .FixedBy "provider"}}<span title="{{.Provider}} controls this">Provider</span><div class="sub">{{.Provider}}</div>{{else}}You{{end}}</td>
 </tr>{{end}}
 </tbody></table></div>
 {{else}}<div class="empty"><div class="empty-title">No finding matches</div><a class="link" href="/findings">Clear the filters</a>.</div>{{end}}
