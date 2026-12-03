@@ -299,3 +299,5 @@ a.row:hover { background: color-mix(in srgb, var(--muted) 55%, transparent); }
 .risk-key { list-style: none; padding: 0; margin-left: 0; display: grid; gap: 2px; }
 .risk-key b { color: var(--foreground); font-weight: 500; }
 .sbar .r-critical { fill: var(--critical); } .sbar .r-high { fill: var(--high); } .sbar .r-medium { fill: var(--medium); } .sbar .r-ready { fill: var(--ok); }
+.cell-link { display: block; color: inherit; text-decoration: none; }
+.cell-split { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px; }

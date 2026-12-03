@@ -195,6 +195,22 @@ var risks = []struct{ Value, Label, Note, Sev string }{
 	{"ready", "Post-quantum ready", "already safe, nothing to do", "ok"},
 }
 
+// fixedBy says whether the owner can change the cryptography themselves or
+// a provider controls it: TLS terminated by a managed platform, and
+// certificate authorities' intermediate and root certificates.
+func fixedBy(a asset.CryptoAsset) (string, string) {
+	if p := a.Attributes["tls_managed_by"]; p != "" {
+		return "provider", p
+	}
+	if a.Usage == asset.UsageCertificate && a.Source == asset.SourceExternal {
+		switch a.Attributes["chain_position"] {
+		case "intermediate", "root":
+			return "provider", "Certificate authority"
+		}
+	}
+	return "you", ""
+}
+
 func riskOf(t int) string {
 	switch t {
 	case 1:
@@ -274,6 +290,8 @@ type findingView struct {
 	ID, URL        string
 	Rank, Tier     int
 	Risk           string
+	FixedBy        string // "you" or "provider"
+	Provider       string // who controls the fix when FixedBy is "provider"
 	TierName       string
 	TierSev        string
 	Title          string
@@ -344,6 +362,7 @@ func viewOf(f policy.Finding) findingView {
 		ObservedAt: fmtTime(a.Evidence.ObservedAt), C: c,
 	}
 	v.SystemLabel = systemLabel(v.System)
+	v.FixedBy, v.Provider = fixedBy(a)
 	v.ReasonInferred = c.Basis == policy.BasisGuidance && c.Rationale != "" && c.RationaleBasis == policy.BasisInference
 	v.AnyInference = c.Basis == policy.BasisInference || c.RationaleBasis == policy.BasisInference
 	if a.KeyBits > 0 {
@@ -405,12 +424,12 @@ func viewsOf(fs []policy.Finding) []findingView {
 // ---- filters ----
 
 type filter struct {
-	System, Factor, Risk, Status, Source, Exposure, Basis, Q string
+	System, Factor, Risk, FixedBy, Status, Source, Exposure, Basis, Q string
 }
 
 func filterFrom(q url.Values) filter {
 	g := func(k string) string { return strings.TrimSpace(q.Get(k)) }
-	return filter{System: g("system"), Factor: g("factor"), Risk: g("risk"), Status: g("status"),
+	return filter{System: g("system"), Factor: g("factor"), Risk: g("risk"), FixedBy: g("fixed_by"), Status: g("status"),
 		Source: g("source"), Exposure: g("exposure"), Basis: g("basis"), Q: g("q")}
 }
 
@@ -424,6 +443,9 @@ func (f filter) match(v findingView) bool {
 		return false
 	}
 	if f.Risk != "" && v.Risk != f.Risk {
+		return false
+	}
+	if f.FixedBy != "" && v.FixedBy != f.FixedBy {
 		return false
 	}
 	switch f.Status {
@@ -495,6 +517,7 @@ func selects(f filter, all []findingView) []selectView {
 		sel("system", "System", f.System, sys),
 		sel("factor", "Factor", f.Factor, factors),
 		sel("risk", "Risk", f.Risk, levels),
+		sel("fixed_by", "Who fixes it", f.FixedBy, []opt{{Value: "you", Label: "You"}, {Value: "provider", Label: "Provider"}}),
 		sel("status", "Status", f.Status, []opt{
 			{Value: "not-approved", Label: "Not approved (legacy or at risk)"},
 			{Value: "legacy", Label: "Legacy"}, {Value: "at-risk", Label: "At risk"}, {Value: "stopgap", Label: "Stopgap"},
@@ -510,6 +533,7 @@ func selects(f filter, all []findingView) []selectView {
 type tile struct {
 	Label, Note, URL string
 	Value            int
+	You, Provider    int
 	Inferred         int
 	Sev              string
 }
@@ -564,10 +588,16 @@ func buildOverview(r *report.Report, trend []TrendPoint, conns []ConnectionStatu
 	o.Verdict, o.Generated, o.Profile, o.Applic, o.NotesCount = r.Verdict(), fmtTime(r.GeneratedAt), r.Profile, r.Applicability, len(r.Notes)
 
 	tierCount := map[int]int{}
+	riskYou, riskProv := map[string]int{}, map[string]int{}
 	fCount, fInf := map[string]int{}, map[string]int{}
 	sysCount := map[string]map[string]int{}
 	for _, v := range vs {
 		tierCount[v.Tier]++
+		if v.FixedBy == "provider" {
+			riskProv[v.Risk]++
+		} else {
+			riskYou[v.Risk]++
+		}
 		st := policy.Status(v.Status)
 		if notApproved(st) {
 			for _, fc := range v.Factors {
@@ -598,7 +628,8 @@ func buildOverview(r *report.Report, trend []TrendPoint, conns []ConnectionStatu
 		if r.Value == "medium" {
 			note = fmt.Sprintf("%d fine for now, %d to check by hand", tierCount[3], tierCount[4])
 		}
-		o.Tiers = append(o.Tiers, tile{Label: r.Label, Note: note, Value: byRisk[r.Value], Sev: r.Sev, URL: "/findings?risk=" + r.Value})
+		o.Tiers = append(o.Tiers, tile{Label: r.Label, Note: note, Value: byRisk[r.Value], Sev: r.Sev, URL: "/findings?risk=" + r.Value,
+			You: riskYou[r.Value], Provider: riskProv[r.Value]})
 	}
 	// Priority factors that have findings. Internet-facing always shows; the
 	// others appear once labels, topics or pq-inventory.yaml set them.

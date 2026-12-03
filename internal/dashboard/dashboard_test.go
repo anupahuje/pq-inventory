@@ -526,3 +526,21 @@ func TestImportTemplateDownload(t *testing.T) {
 		}
 	}
 }
+
+func TestWhoFixesIt(t *testing.T) {
+	b := newFake()
+	a := &b.rep.Findings[0].Asset
+	if a.Attributes == nil {
+		a.Attributes = map[string]string{}
+	}
+	a.Attributes["tls_managed_by"] = "Example Host"
+	h := Handler(b, Options{})
+	_, body := get(t, h, "/findings?fixed_by=provider")
+	mustContain(t, body, "1 of 9 findings match.", "Example Host", `name="fixed_by"`)
+	_, body = get(t, h, "/findings?fixed_by=you")
+	mustContain(t, body, "8 of 9 findings match.")
+	_, body = get(t, h, "/")
+	mustContain(t, body, "you can fix", "provider</a>", "fixed_by=provider", "Provider: Example Host")
+	_, body = get(t, h, "/findings/"+url.PathEscape(a.ID))
+	mustContain(t, body, "Who fixes it", "You cannot change this yourself")
+}

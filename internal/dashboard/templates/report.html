@@ -51,7 +51,7 @@
   <button class="btn btn-ghost" type="reset">Clear</button>
 </form>
 <p class="muted small mb-3"><span id="shown">{{len .Findings}}</span> of {{len .Findings}} findings shown. Basis: a solid outline means published guidance, a dashed outline means inference.</p>
-{{range .Findings}}<details class="acc" id="f-{{.ID}}" data-finding data-system="{{.System}}" data-factor="{{.FactorNames}}" data-risk="{{.Risk}}" data-status="{{.Status}}{{if or (eq .Status "legacy") (eq .Status "at-risk")}} not-approved{{end}}" data-source="{{.Source}}" data-exposure="{{.Exposure}}" data-basis="{{.Basis}}{{if .AnyInference}} inference{{end}}" data-text="{{.Text}}">
+{{range .Findings}}<details class="acc" id="f-{{.ID}}" data-finding data-system="{{.System}}" data-factor="{{.FactorNames}}" data-risk="{{.Risk}}" data-fixed_by="{{.FixedBy}}" data-status="{{.Status}}{{if or (eq .Status "legacy") (eq .Status "at-risk")}} not-approved{{end}}" data-source="{{.Source}}" data-exposure="{{.Exposure}}" data-basis="{{.Basis}}{{if .AnyInference}} inference{{end}}" data-text="{{.Text}}">
   <summary>{{template "tier" .}}<span class="acc-title">{{.Title}}</span><span class="muted mono">{{.Algorithm}} · {{.Location}}</span>{{template "status" .}}{{template "basis" .}}</summary>
   <div class="acc-body">{{template "factors" .Factors}}{{template "finding-detail" .}}</div>
 </details>{{else}}<div class="empty"><div class="empty-title">No findings</div>The scan found no public-key cryptography in the inputs it was given.</div>{{end}}
