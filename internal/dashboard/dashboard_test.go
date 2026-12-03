@@ -417,7 +417,7 @@ func TestWriteHTMLSelfContained(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := buf.String()
-	mustContain(t, out, "<!doctype html>", "Cryptography risk", "Critical", "By system type", "<h1 class=\"page-title\">Findings</h1>", "<h1 class=\"page-title\">Findings by Vendor</h1>",
+	mustContain(t, out, "<!doctype html>", "Cryptography risk", "Critical", "By system type", "<h1 class=\"page-title\">Findings</h1>", "<h1 class=\"page-title\">Findings by Artifact</h1>",
 		"Move to TLS 1.3", "legacy-appliance.example.com:443", "data:font/woff2;base64,", "data-client-filters", "<details class=\"acc\"", "How to fix it",
 		"This explanation is an inference", ">inference</span>", ">guidance</span>", "strongSwan", "National Security Systems", "default-src 'none'")
 	if n := strings.Count(out, "data-finding"); n < 9 {

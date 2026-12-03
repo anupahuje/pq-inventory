@@ -29,7 +29,7 @@ The dashboard runs at http://127.0.0.1:8765 and only answers on this machine. Op
 - **Google Cloud:** a read-only reader service account reads Cloud Asset Inventory for a project, folder or organization. `scripts/gcp-setup.sh` creates it, and you impersonate it, so there are no key files. See [docs/GCP.md](docs/GCP.md).
 - **Import:** a CSV template (downloadable from the dashboard) for what no API can reach, such as Wi-Fi networks and appliances, or a CycloneDX CBOM from another tool. See [docs/IMPORT.md](docs/IMPORT.md).
 
-Each connection has its own schedule (GitHub and Google Cloud every 6 hours, domains daily, imports when the file changes). The dashboard shows risk by level and system type, findings you can filter by risk, who fixes it, what to do and more, the TLS 1.3 readiness page, Findings by Vendor, and the policy rules with their sources.
+Each connection has its own schedule (GitHub and Google Cloud every 6 hours, domains daily, imports when the file changes). The dashboard shows risk by level and system type, findings you can filter by risk, who fixes it, what to do and more, the TLS 1.3 readiness page, Findings by Artifact, and the policy rules with their sources.
 
 Data stays in `~/.pq-inventory` (a SQLite database, mode 0600). Credentials go to the OS keychain, or to a 0600 file where there is none.
 

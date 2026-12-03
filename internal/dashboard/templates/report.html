@@ -13,7 +13,7 @@
     <a class="tab" href="#top">Overview</a>
     {{if .T.Total}}<a class="tab" href="#tls">TLS 1.3 readiness<span class="mono">{{.T.Total}}</span></a>{{end}}
     <a class="tab" href="#findings">Findings<span class="mono">{{len .Findings}}</span></a>
-    <a class="tab" href="#products">By Vendor<span class="mono">{{len .Products}}</span></a>
+    <a class="tab" href="#products">By Artifact<span class="mono">{{len .Products}}</span></a>
   </nav>
   <div class="topbar-end js-only" role="group" aria-label="Theme">
     <span class="label">Theme</span>
@@ -56,7 +56,7 @@
   <div class="acc-body">{{template "factors" .Factors}}{{template "finding-detail" .}}</div>
 </details>{{else}}<div class="empty"><div class="empty-title">No findings</div>The scan found no public-key cryptography in the inputs it was given.</div>{{end}}
 
-<div class="page-head mt-8" id="products"><div class="label">Findings by Vendor</div><h1 class="page-title">Findings by Vendor</h1><p class="page-sub">Findings grouped by product or vendor.</p></div>
+<div class="page-head mt-8" id="products"><div class="label">Findings by Artifact</div><h1 class="page-title">Findings by Artifact</h1><p class="page-sub">Grouped by artifact: a product, library, container image or vendor service.</p></div>
 {{if .Products}}{{template "products-table" dict "Rows" .Products "Static" true}}{{else}}<div class="empty"><div class="empty-title">No product was identified</div>Collectors record a product when they can observe one.</div>{{end}}
 {{if .Without}}<p class="muted small mt-2">{{.Without}} {{plural .Without "finding has" "findings have"}} no product recorded.</p>{{end}}
 
