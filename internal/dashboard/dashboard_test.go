@@ -556,3 +556,17 @@ func TestPolicies(t *testing.T) {
 	_, body = get(t, h, "/findings?rule=rule-legacy")
 	mustContain(t, body, "findings match.")
 }
+
+func TestGettingStarted(t *testing.T) {
+	h := Handler(newFake(), Options{})
+	w, body := get(t, h, "/start")
+	if w.Code != 200 {
+		t.Fatalf("status %d", w.Code)
+	}
+	mustContain(t, body, "From install to a fix list in five steps", `href="/connections#connect-domains"`, `href="/findings?fixed_by=you&amp;status=not-approved"`,
+		"pq-inventory.yaml", `href="/start"`, "connected")
+	b := newFake()
+	b.rep, b.connections = nil, nil
+	_, body = get(t, Handler(b, Options{}), "/")
+	mustContain(t, body, `href="/start"`)
+}

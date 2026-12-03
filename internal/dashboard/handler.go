@@ -83,7 +83,7 @@ func linkify(s string) template.HTML {
 func mustTemplates() map[string]*template.Template {
 	base := template.Must(template.New("base").Funcs(funcs).ParseFS(assets, "templates/base.html", "templates/ui.html"))
 	out := map[string]*template.Template{}
-	for _, p := range []string{"overview", "findings", "finding", "products", "changes", "policies", "connections", "tls", "error"} {
+	for _, p := range []string{"overview", "findings", "finding", "products", "changes", "policies", "start", "connections", "tls", "error"} {
 		t := template.Must(base.Clone())
 		out[p] = template.Must(t.ParseFS(assets, "templates/"+p+".html"))
 	}
@@ -130,6 +130,7 @@ func Handler(b Backend, o Options) http.Handler {
 	mux.HandleFunc("GET /products", s.products)
 	mux.HandleFunc("GET /changes", s.changes)
 	mux.HandleFunc("GET /policies", s.policies)
+	mux.HandleFunc("GET /start", s.start)
 	mux.HandleFunc("GET /connections", s.connections)
 	mux.HandleFunc("GET /api/report", s.apiReport)
 	mux.HandleFunc("GET /static/", s.serveStatic)
@@ -319,6 +320,28 @@ func (s *server) products(w http.ResponseWriter, r *http.Request) {
 	}
 	p.D = d
 	s.render(w, r, http.StatusOK, "products", p)
+}
+
+// start is the getting-started checklist; steps tick off as they are done.
+func (s *server) start(w http.ResponseWriter, r *http.Request) {
+	rep, ok := s.current(w, r)
+	if !ok {
+		return
+	}
+	conns, _ := s.b.Connections(r.Context())
+	d := map[string]any{"ConnN": len(conns), "HasConn": len(conns) > 0, "HasRun": rep != nil, "Findings": 0, "HasOwners": false}
+	if rep != nil {
+		d["Findings"] = len(rep.Findings)
+		for _, f := range rep.Findings {
+			if len(f.Asset.Tags) > 0 {
+				d["HasOwners"] = true
+				break
+			}
+		}
+	}
+	p := s.base("Getting started", "start", rep)
+	p.D = d
+	s.render(w, r, http.StatusOK, "start", p)
 }
 
 // policies lists the rules of the profile the latest run used, so every

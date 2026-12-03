@@ -82,4 +82,10 @@
     box.addEventListener("change", apply);
     box.addEventListener("reset", function () { setTimeout(apply, 0); });
   }
+
+  // A link to a closed section (e.g. /connections#connect-domains) opens it.
+  if (location.hash.length > 1) {
+    var target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (target && target.tagName === "DETAILS") target.open = true;
+  }
 })();

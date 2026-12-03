@@ -15,6 +15,8 @@ You clone it or download a binary, run it on your laptop or a VM, connect your G
 
 ## Quick start: the dashboard
 
+New here? [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) takes you from install to a fix list in five steps.
+
 ```sh
 go install github.com/mvdmanish4/pq-inventory/cmd/pq-inventory@latest
 pq-inventory serve --open
@@ -93,6 +95,7 @@ The project started from the NSA's December 2026 advisory on immediate steps tow
 
 ## Docs
 
+- [Getting started](docs/GETTING-STARTED.md)
 - [Scope and acceptance checklist](docs/SCOPE.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Google Cloud setup](docs/GCP.md)

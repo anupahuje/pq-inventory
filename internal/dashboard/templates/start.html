@@ -1,0 +1,56 @@
+{{define "content"}}{{with .D}}
+{{template "header" dict "Label" "Getting started" "Title" "From install to a fix list in five steps" "Sub" "pq-inventory finds every place you use public-key cryptography, tells you what must change for post-quantum, and how. Everything runs on this machine with read-only access."}}
+
+<ol class="start">
+<li class="card{{if .HasConn}} done{{end}}"><div class="card-body">
+  <div class="flex items-center gap-3 wrap"><span class="start-n">1</span><span class="strong">Connect what you own</span>{{if .HasConn}}<span class="state state-ok"><span class="dot"></span><span class="state-text">{{.ConnN}} connected</span></span>{{end}}</div>
+  <p class="muted mt-2">Start with whichever is quickest. You can add the rest later.</p>
+  <ul class="stack gap-1 mt-2">
+    <li><a class="link" href="/connections#connect-domains">Domains</a>: your apex domains. No credentials needed, done in a minute. Finds TLS, certificates and SSH on your public hosts.</li>
+    <li><a class="link" href="/connections#connect-github">GitHub</a>: creates a private, read-only GitHub App in your organization. Finds crypto in code, libraries, workflows and keys.</li>
+    <li><a class="link" href="/connections#connect-gcp">Google Cloud</a>: a read-only reader service account. Finds service account keys, KMS keys, load balancers, certificates and VPNs.</li>
+    <li><a class="link" href="/connections#connect-import">Import a file</a>: Wi-Fi, VPN appliances, HSMs, or a CycloneDX CBOM from another tool.</li>
+  </ul>
+  <p class="muted small mt-2">Only connect systems you own or are authorized to test.</p>
+</div></li>
+
+<li class="card{{if .HasRun}} done{{end}}"><div class="card-body">
+  <div class="flex items-center gap-3 wrap"><span class="start-n">2</span><span class="strong">Run the first scan</span>{{if .HasRun}}<span class="state state-ok"><span class="dot"></span><span class="state-text">{{.Findings}} findings</span></span>{{end}}</div>
+  <p class="muted mt-2">A new connection scans right away, then on its schedule (GitHub and Google Cloud every 6 hours, domains daily). To scan now, use <span class="strong">Scan all now</span> on <a class="link" href="/connections">Connections</a>. A first scan takes about a minute.</p>
+</div></li>
+
+<li class="card"><div class="card-body">
+  <div class="flex items-center gap-3 wrap"><span class="start-n">3</span><span class="strong">Read the risk</span></div>
+  <p class="muted mt-2">The <a class="link" href="/">Overview</a> puts every finding in one of four levels:</p>
+  <ul class="stack gap-1 mt-2">
+    <li><span class="badge sev sev-critical">Critical</span> must be replaced, and reachable from the internet or tagged business-critical.</li>
+    <li><span class="badge sev sev-high">High</span> must be replaced, lower urgency.</li>
+    <li><span class="badge sev sev-medium">Medium</span> fine for now, or needs a manual check.</li>
+    <li><span class="badge sev sev-ok">Post-quantum ready</span> nothing to do.</li>
+  </ul>
+  <p class="muted mt-2">Each level is split into what <span class="strong">you can fix</span> and what your <span class="strong">provider</span> controls, such as TLS on Cloud Run or Vercel.</p>
+</div></li>
+
+<li class="card"><div class="card-body">
+  <div class="flex items-center gap-3 wrap"><span class="start-n">4</span><span class="strong">Fix what is yours, track what is not</span></div>
+  <ul class="stack gap-1 mt-2">
+    <li><a class="link" href="/findings?fixed_by=you&amp;status=not-approved">Findings you can fix</a>: open one for the exact change (a config line, a gcloud command, a library version) and how to check it worked.</li>
+    <li><a class="link" href="/findings?fixed_by=provider">Provider-managed findings</a>: ask the provider for its post-quantum plan and record it in your mitigation plan.</li>
+    <li><a class="link" href="/tls">TLS 1.3 readiness</a>: every TLS server with its verdict and the configuration it needs.</li>
+    <li><a class="link" href="/policies">Policies</a>: why each finding gets its verdict, with the published source behind it.</li>
+  </ul>
+</div></li>
+
+<li class="card{{if .HasOwners}} done{{end}}"><div class="card-body">
+  <div class="flex items-center gap-3 wrap"><span class="start-n">5</span><span class="strong">Tell it what matters most</span>{{if .HasOwners}}<span class="state state-ok"><span class="dot"></span><span class="state-text">tags in use</span></span>{{end}}</div>
+  <p class="muted mt-2">pq-inventory cannot know which systems hold long-lived secrets or keep the business running. Tag them and they move up to Critical. Use cloud labels or GitHub repository topics (<span class="mono">criticality=high</span>, <span class="mono">long-lived-data</span>), or create <span class="mono">pq-inventory.yaml</span> in the data directory (<span class="mono">~/.pq-inventory</span>):</p>
+  <div class="codebox mt-2"><pre class="code" id="owners-example">owners:
+  - match: "api.example.com"
+    owner: platform-team
+    tags: [critical, long-lived-data]</pre><button type="button" class="btn btn-sm copy js-only" data-copy="owners-example">Copy</button></div>
+  <p class="muted small mt-2">Tags: <span class="mono">critical</span>, <span class="mono">long-lived-data</span>, <span class="mono">widely-depended-on</span>. They apply on the next scan.</p>
+</div></li>
+</ol>
+
+<p class="foot-note">pq-inventory is read-only against everything it scans and sends no telemetry. Private keys are never recorded: keys are reported by algorithm, size and public fingerprint only.</p>
+{{end}}{{end}}
