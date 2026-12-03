@@ -60,6 +60,14 @@ rules:
     source: "NSA PP-26-4956 p.6, Table I: only ML-KEM-1024 and ML-DSA-87 are approved https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
     note: Post-quantum, but not a CNSA 2.0 parameter set. Move to ML-KEM-1024 / ML-DSA-87.
 
+  - id: xwing
+    match:
+      algorithm: [X-Wing]
+    status: stopgap
+    basis: inference
+    source: "X-Wing hybrid KEM (ML-KEM-768 + X25519), IETF draft-connolly-cfrg-xwing-kem https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/"
+    note: Uses ML-KEM-768, below the CNSA 2.0 parameter set (ML-KEM-1024).
+
   - id: cnsa1-interim
     match:
       algorithm: [ECDSA-P384, ECDH-P384]

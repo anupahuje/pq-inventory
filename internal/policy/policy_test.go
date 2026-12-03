@@ -74,6 +74,7 @@ func TestClassifyProfiles(t *testing.T) {
 			{"ML-DSA-65", 0, StatusPQReady, BasisGuidance},
 			{"DH-2048", 0, StatusAtRisk, BasisGuidance},
 			{"sntrup761x25519", 0, StatusStopgap, BasisInference},
+			{"X-Wing", 0, StatusPQReady, BasisInference},
 			{"brand-new-alg", 0, StatusUnknown, ""},
 		},
 		"cnsa-2.0": {

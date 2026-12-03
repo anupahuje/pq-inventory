@@ -82,6 +82,8 @@ func Normalize(raw string, bits int) string {
 		return X25519Kyber768
 	case "sntrup761x25519sha512", "sntrup761x25519sha512opensshcom", "sntrup761x25519":
 		return SNTRUP761X25519
+	case "xwing", "kemxwing":
+		return "X-Wing"
 	case "mlkem512", "kyber512":
 		return "ML-KEM-512"
 	case "mlkem768", "kyber768":

@@ -134,7 +134,7 @@ func Family(alg string) string {
 		return "DSA"
 	case strings.HasPrefix(alg, "DH"):
 		return "DH"
-	case strings.Contains(alg, "MLKEM"):
+	case strings.Contains(alg, "MLKEM"), alg == "X-Wing":
 		return "hybrid-KEM"
 	case strings.HasPrefix(alg, "ML-KEM"):
 		return "ML-KEM"

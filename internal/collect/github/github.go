@@ -1,0 +1,518 @@
+// Package github inventories public-key cryptography in a GitHub
+// organization through the REST API: repository deploy keys, members' public
+// SSH and GPG signing keys, and signing steps in workflow files.
+//
+// The collector is read-only. It sends only GET requests, never logs or
+// emits the token, and stops (with a note) when the rate limit runs out.
+package github
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mvdmanish4/pq-inventory/internal/asset"
+)
+
+// DefaultBaseURL is the public GitHub REST API.
+const DefaultBaseURL = "https://api.github.com"
+
+const (
+	defaultMaxRepos = 200
+	maxMembers      = 1000
+	maxBody         = 8 << 20
+	perPage         = 100
+	lowRateLimit    = 500
+)
+
+// Options configures a scan.
+type Options struct {
+	Org      string
+	Token    string
+	BaseURL  string // default https://api.github.com; overridable for tests or GitHub Enterprise Server
+	MaxRepos int    // default 200
+	HTTP     *http.Client
+}
+
+// TokenFromEnv finds a token without printing it: GITHUB_TOKEN, then
+// GH_TOKEN, then `gh auth token`. source names where it came from.
+func TokenFromEnv(ctx context.Context) (token, source string) {
+	for _, k := range []string{"GITHUB_TOKEN", "GH_TOKEN"} {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			return v, k
+		}
+	}
+	if _, err := exec.LookPath("gh"); err != nil {
+		return "", ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "gh", "auth", "token")
+	cmd.Stderr = io.Discard
+	out, err := cmd.Output()
+	if err != nil {
+		return "", ""
+	}
+	if v := strings.TrimSpace(string(out)); v != "" {
+		return v, "gh auth token"
+	}
+	return "", ""
+}
+
+// apiError is a non-2xx response. It never contains the token.
+type apiError struct {
+	Status      int
+	Path        string
+	RateLimited bool
+	Reset       time.Time
+}
+
+func (e *apiError) Error() string {
+	if e.RateLimited {
+		if !e.Reset.IsZero() {
+			return fmt.Sprintf("GitHub API rate limit reached (GET %s); resets at %s", e.Path, e.Reset.UTC().Format(time.RFC3339))
+		}
+		return fmt.Sprintf("GitHub API rate limit reached (GET %s)", e.Path)
+	}
+	return fmt.Sprintf("GET %s: HTTP %d", e.Path, e.Status)
+}
+
+func statusOf(err error) int {
+	var ae *apiError
+	if errors.As(err, &ae) {
+		return ae.Status
+	}
+	return 0
+}
+
+func isRateLimited(err error) bool {
+	var ae *apiError
+	return errors.As(err, &ae) && ae.RateLimited
+}
+
+type client struct {
+	base  *url.URL
+	token string
+	http  *http.Client
+}
+
+func newClient(opt Options) (*client, error) {
+	raw := opt.BaseURL
+	if raw == "" {
+		raw = DefaultBaseURL
+	}
+	u, err := url.Parse(strings.TrimSuffix(raw, "/"))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return nil, fmt.Errorf("invalid GitHub API base URL %q", raw)
+	}
+	hc := opt.HTTP
+	if hc == nil {
+		hc = &http.Client{Timeout: 30 * time.Second}
+	}
+	return &client{base: u, token: opt.Token, http: hc}, nil
+}
+
+// redact removes the token from a string, in case any library error ever
+// echoes it.
+func (c *client) redact(s string) string {
+	if c.token == "" {
+		return s
+	}
+	return strings.ReplaceAll(s, c.token, "[redacted]")
+}
+
+func (c *client) cleanErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	var ae *apiError
+	if errors.As(err, &ae) {
+		return err
+	}
+	return errors.New(c.redact(err.Error()))
+}
+
+// sameOrigin reports whether u is under the API base, so the token is never
+// sent to another host (e.g. through a crafted pagination link).
+func (c *client) sameOrigin(u *url.URL) bool {
+	return u.Scheme == c.base.Scheme && u.Host == c.base.Host && strings.HasPrefix(u.Path, c.base.Path)
+}
+
+// do performs one GET. path is relative to the base ("/orgs/x/repos").
+func (c *client) do(ctx context.Context, full *url.URL, v any) (http.Header, error) {
+	if !c.sameOrigin(full) {
+		return nil, fmt.Errorf("refusing to request %s://%s: not the configured GitHub API", full.Scheme, full.Host)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, full.String(), nil)
+	if err != nil {
+		return nil, c.cleanErr(err)
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	req.Header.Set("User-Agent", "pq-inventory")
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, c.cleanErr(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	if err != nil {
+		return resp.Header, c.cleanErr(err)
+	}
+	relPath := strings.TrimPrefix(full.Path, c.base.Path)
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		ae := &apiError{Status: resp.StatusCode, Path: relPath}
+		if resp.StatusCode == http.StatusTooManyRequests ||
+			(resp.StatusCode == http.StatusForbidden && (resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "")) {
+			ae.RateLimited = true
+			if n, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil && n > 0 {
+				ae.Reset = time.Unix(n, 0)
+			}
+		}
+		return resp.Header, ae
+	}
+	if v != nil {
+		if err := json.Unmarshal(body, v); err != nil {
+			return resp.Header, fmt.Errorf("GET %s: decode response: %w", relPath, err)
+		}
+	}
+	return resp.Header, nil
+}
+
+// url joins an already-escaped path to the base URL.
+func (c *client) url(path string, q url.Values) *url.URL {
+	u, err := url.Parse(c.base.Scheme + "://" + c.base.Host + c.base.EscapedPath() + path)
+	if err != nil {
+		u = &url.URL{Scheme: c.base.Scheme, Host: c.base.Host, Path: c.base.Path + "/invalid"}
+	}
+	if q != nil {
+		u.RawQuery = q.Encode()
+	}
+	return u
+}
+
+func (c *client) get(ctx context.Context, path string, v any) (http.Header, error) {
+	return c.do(ctx, c.url(path, nil), v)
+}
+
+// paginate GETs path with per_page=100 and follows rel="next" links. each
+// receives one page; returning false stops.
+func paginate[T any](ctx context.Context, c *client, path string, each func([]T) bool) error {
+	next := c.url(path, url.Values{"per_page": {strconv.Itoa(perPage)}})
+	for next != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		var page []T
+		h, err := c.do(ctx, next, &page)
+		if err != nil {
+			return err
+		}
+		if !each(page) {
+			return nil
+		}
+		next = nil
+		if link := nextLink(h.Get("Link")); link != "" {
+			u, err := url.Parse(link)
+			if err != nil {
+				return fmt.Errorf("GET %s: bad pagination link", path)
+			}
+			if !c.sameOrigin(u) {
+				return fmt.Errorf("GET %s: pagination link points outside the GitHub API, not followed", path)
+			}
+			next = u
+		}
+	}
+	return nil
+}
+
+// nextLink extracts the rel="next" URL from an RFC 8288 Link header.
+func nextLink(h string) string {
+	for _, part := range strings.Split(h, ",") {
+		segs := strings.Split(part, ";")
+		if len(segs) < 2 {
+			continue
+		}
+		target := strings.TrimSpace(segs[0])
+		if !strings.HasPrefix(target, "<") || !strings.HasSuffix(target, ">") {
+			continue
+		}
+		for _, p := range segs[1:] {
+			p = strings.TrimSpace(p)
+			if p == `rel="next"` || p == "rel=next" {
+				return target[1 : len(target)-1]
+			}
+		}
+	}
+	return ""
+}
+
+func esc(s string) string { return url.PathEscape(s) }
+
+// escPath escapes each segment of a slash-separated path.
+func escPath(p string) string {
+	segs := strings.Split(p, "/")
+	for i, s := range segs {
+		segs[i] = url.PathEscape(s)
+	}
+	return strings.Join(segs, "/")
+}
+
+type repo struct {
+	Name       string `json:"name"`
+	FullName   string `json:"full_name"`
+	Archived   bool   `json:"archived"`
+	Fork       bool   `json:"fork"`
+	Private    bool   `json:"private"`
+	Visibility string `json:"visibility"`
+	Owner      struct {
+		Login string `json:"login"`
+	} `json:"owner"`
+}
+
+func (r repo) owner() string {
+	if r.Owner.Login != "" {
+		return r.Owner.Login
+	}
+	if o, _, ok := strings.Cut(r.FullName, "/"); ok {
+		return o
+	}
+	return ""
+}
+
+func (r repo) full() string {
+	if r.FullName != "" {
+		return r.FullName
+	}
+	return r.owner() + "/" + r.Name
+}
+
+// scanner carries state for one Scan.
+type scanner struct {
+	c      *client
+	org    string
+	assets []asset.CryptoAsset
+	notes  []asset.Note
+	seen   map[string]bool
+	now    time.Time
+}
+
+func (s *scanner) emit(a asset.CryptoAsset) {
+	a.Source = asset.SourceGitHub
+	if a.Exposure == "" {
+		a.Exposure = asset.ExposureInternet
+	}
+	a.Evidence.ObservedAt = s.now
+	a.Finalize()
+	if s.seen[a.ID] {
+		return
+	}
+	s.seen[a.ID] = true
+	s.assets = append(s.assets, a)
+}
+
+func (s *scanner) note(target, probe, detail string) {
+	s.notes = append(s.notes, asset.Note{Target: target, Probe: probe, Detail: s.c.redact(detail)})
+}
+
+func (s *scanner) target() string { return "github:" + s.org }
+
+// Scan inventories the organization. Missing access produces notes, not
+// errors; an error means the organization itself could not be listed.
+func Scan(ctx context.Context, opt Options) ([]asset.CryptoAsset, []asset.Note, error) {
+	org := strings.TrimSpace(opt.Org)
+	if org == "" {
+		return nil, nil, errors.New("github: no organization given")
+	}
+	if opt.Token == "" {
+		return nil, []asset.Note{{Target: "github:" + org, Probe: "token",
+			Detail: "skipped: no GitHub token (set GITHUB_TOKEN or GH_TOKEN, or run gh auth login)"}}, nil
+	}
+	c, err := newClient(opt)
+	if err != nil {
+		return nil, nil, err
+	}
+	maxRepos := opt.MaxRepos
+	if maxRepos <= 0 {
+		maxRepos = defaultMaxRepos
+	}
+	s := &scanner{c: c, org: org, seen: map[string]bool{}, now: time.Now().UTC()}
+
+	repos, truncated, err := listRepos(ctx, c, org, maxRepos)
+	if err != nil {
+		if isRateLimited(err) {
+			s.note(s.target(), "rate-limit", err.Error()+"; nothing scanned")
+			return nil, s.notes, nil
+		}
+		switch statusOf(err) {
+		case http.StatusNotFound:
+			return nil, s.notes, fmt.Errorf("github: organization %q not found or not visible to this token", org)
+		case http.StatusUnauthorized:
+			return nil, s.notes, errors.New("github: token rejected (HTTP 401)")
+		}
+		return nil, s.notes, fmt.Errorf("github: list repositories: %s", c.redact(err.Error()))
+	}
+	if truncated {
+		s.note(s.target(), "repos", fmt.Sprintf("stopped after %d repositories (MaxRepos); raise the limit to scan the rest", maxRepos))
+	}
+
+	if err := s.scanRepos(ctx, repos); err != nil {
+		return s.assets, s.finish(err), nil
+	}
+	if err := s.scanMembers(ctx); err != nil {
+		return s.assets, s.finish(err), nil
+	}
+	return s.assets, s.notes, nil
+}
+
+// finish turns a stopping error (rate limit, cancellation) into a note.
+func (s *scanner) finish(err error) []asset.Note {
+	switch {
+	case isRateLimited(err):
+		s.note(s.target(), "rate-limit", err.Error()+"; results are partial")
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		s.note(s.target(), "scan", "stopped: "+err.Error()+"; results are partial")
+	default:
+		s.note(s.target(), "scan", "stopped: "+err.Error())
+	}
+	return s.notes
+}
+
+// stopping reports errors that must end the whole scan.
+func stopping(err error) bool {
+	return isRateLimited(err) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+func listRepos(ctx context.Context, c *client, org string, maxRepos int) ([]repo, bool, error) {
+	var out []repo
+	truncated := false
+	err := paginate(ctx, c, "/orgs/"+esc(org)+"/repos", func(page []repo) bool {
+		for _, r := range page {
+			if len(out) >= maxRepos {
+				truncated = true
+				return false
+			}
+			out = append(out, r)
+		}
+		return true
+	})
+	return out, truncated, err
+}
+
+func (s *scanner) scanRepos(ctx context.Context, repos []repo) error {
+	var unreadable []string
+	for _, r := range repos {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		denied, err := s.deployKeys(ctx, r)
+		if err != nil {
+			if stopping(err) {
+				return err
+			}
+			s.note("github:"+r.full(), "deploy-keys", err.Error())
+		}
+		if denied {
+			unreadable = append(unreadable, r.full())
+		}
+		if err := s.workflows(ctx, r); err != nil {
+			if stopping(err) {
+				return err
+			}
+			s.note("github:"+r.full(), "workflows", err.Error())
+		}
+	}
+	const perRepoNotes = 5
+	switch {
+	case len(unreadable) == 0:
+	case len(unreadable) <= perRepoNotes:
+		for _, r := range unreadable {
+			s.note("github:"+r, "deploy-keys", "deploy keys not readable: token needs admin on the repository (classic: repo scope; fine-grained: Administration read)")
+		}
+	default:
+		s.note(s.target(), "deploy-keys", fmt.Sprintf("deploy keys not readable for %d repos: token needs admin on the repo (classic: repo scope; fine-grained: Administration read). First: %s",
+			len(unreadable), strings.Join(unreadable[:perRepoNotes], ", ")))
+	}
+	return nil
+}
+
+// Check reports what would stop or limit a scan, using read-only calls. It
+// returns human-readable problems; an empty slice means ready.
+func Check(ctx context.Context, opt Options) []string {
+	org := strings.TrimSpace(opt.Org)
+	if opt.Token == "" {
+		return []string{"no GitHub token: set GITHUB_TOKEN or GH_TOKEN, or log in with `gh auth login`"}
+	}
+	if org == "" {
+		return []string{"no GitHub organization given"}
+	}
+	c, err := newClient(opt)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	var problems []string
+	h, err := c.get(ctx, "/orgs/"+esc(org), nil)
+	if err != nil {
+		switch {
+		case isRateLimited(err):
+			return []string{err.Error()}
+		case statusOf(err) == http.StatusNotFound:
+			return []string{fmt.Sprintf("organization %q not found or not visible to this token", org)}
+		case statusOf(err) == http.StatusUnauthorized:
+			return []string{"GitHub token rejected (HTTP 401): it may be expired or revoked"}
+		}
+		return []string{"cannot read organization: " + c.redact(err.Error())}
+	}
+	if rem, err := strconv.Atoi(h.Get("X-RateLimit-Remaining")); err == nil && rem < lowRateLimit {
+		msg := fmt.Sprintf("rate limit low: %d requests left", rem)
+		if n, err := strconv.ParseInt(h.Get("X-RateLimit-Reset"), 10, 64); err == nil && n > 0 {
+			msg += ", resets at " + time.Unix(n, 0).UTC().Format(time.RFC3339)
+		}
+		problems = append(problems, msg+" (a scan needs roughly 2 + 3 per repository + 2 per member)")
+	}
+	// Classic tokens list their scopes; fine-grained tokens do not.
+	if scopesHdr, ok := h[http.CanonicalHeaderKey("X-OAuth-Scopes")]; ok {
+		scopes := map[string]bool{}
+		for _, sc := range strings.Split(strings.Join(scopesHdr, ","), ",") {
+			scopes[strings.TrimSpace(sc)] = true
+		}
+		if !scopes["repo"] {
+			problems = append(problems, "classic token lacks the repo scope: deploy keys and private repositories cannot be read")
+		}
+		if !scopes["read:org"] && !scopes["admin:org"] && !scopes["write:org"] {
+			problems = append(problems, "classic token lacks read:org: only public organization members are listed")
+		}
+	}
+	var first []repo
+	h2 := c.url("/orgs/"+esc(org)+"/repos", url.Values{"per_page": {"1"}})
+	if _, err := c.do(ctx, h2, &first); err != nil {
+		return append(problems, "cannot list repositories: "+c.redact(err.Error()))
+	}
+	if len(first) == 0 {
+		return append(problems, "no repositories visible in the organization")
+	}
+	r := first[0]
+	if _, err := c.do(ctx, c.url("/repos/"+esc(r.owner())+"/"+esc(r.Name)+"/keys", url.Values{"per_page": {"1"}}), nil); err != nil {
+		switch st := statusOf(err); {
+		case isRateLimited(err):
+			problems = append(problems, err.Error())
+		case st == http.StatusForbidden || st == http.StatusNotFound:
+			problems = append(problems, fmt.Sprintf("token cannot list deploy keys (tried %s): needs admin on each repository (classic: repo scope; fine-grained: Administration read)", r.full()))
+		default:
+			problems = append(problems, "deploy key check failed: "+c.redact(err.Error()))
+		}
+	}
+	return problems
+}

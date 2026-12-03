@@ -1,0 +1,115 @@
+# Fix recipes for findings from the github collector.
+# The first matching recipe wins (files load alphabetically, generic.yaml last).
+# Placeholders: {location} {algorithm} and any asset attribute, e.g. {repo}
+# {title} {last_used} {tool} {user}.
+# action: tls-config | certificates-pki | upgrade | cannot-fix-yet | none
+#
+# GitHub facts these recipes rely on (checked December 2026):
+# - GitHub accepts Ed25519, ECDSA and RSA SSH keys; it has no post-quantum SSH
+#   key type. New RSA SSH keys must be at least 3072 bits since 2026-10-14.
+# - GitHub added the mlkem768x25519-sha256 key exchange for SSH on github.com
+#   (not every region). Key exchange is not the key type: the deploy key
+#   itself stays classical.
+recipes:
+  - id: github-deploy-key-replace
+    match: {source: [github], attr: {purpose: deploy-key}, status: [at-risk, legacy, unknown]}
+    action: certificates-pki
+    title: Replace the {algorithm} deploy key "{title}" on {repo}
+    steps:
+      - "The deploy key at {location} is {algorithm} (last used: {last_used}). GitHub does not accept a post-quantum SSH key type yet, so any new SSH deploy key is a classical stopgap."
+      - "Preferred: delete the deploy key and give the job a GitHub App installation token or a fine-grained token scoped to {repo}, and use HTTPS remotes. HTTPS runs over TLS, where GitHub can enable post-quantum key exchange on its side without new keys from you."
+      - "If the job must use SSH: ssh-keygen -t ecdsa -b 384 -f deploy_key (ecdsa-sha2-nistp384), add the public key as a deploy key (read-only unless the job pushes), switch the job to it, then delete the old key. If you need RSA, new RSA keys must be 3072 bits or more. Check that GitHub accepts the key when you add it."
+      - "If the key was never used or the repository is archived, delete it instead of rotating."
+      - "Record any remaining SSH deploy key in the mitigation plan until GitHub supports post-quantum SSH keys."
+    references:
+      - https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys
+      - https://github.blog/changelog/2026-09-22-security-improvements-for-ssh
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: github-deploy-key-stopgap
+    match: {source: [github], attr: {purpose: deploy-key}, status: [stopgap]}
+    action: cannot-fix-yet
+    title: Keep the {algorithm} deploy key on {repo} for now; GitHub has no post-quantum SSH keys yet
+    steps:
+      - "{algorithm} is the strongest classical option GitHub accepts for deploy keys. There is no post-quantum SSH key type to move to yet."
+      - "To remove the dependency entirely, replace the deploy key with a GitHub App installation token or a fine-grained token over HTTPS."
+      - "Record the key in the mitigation plan and revisit when GitHub announces post-quantum SSH keys."
+    references:
+      - https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys
+
+  - id: github-sigstore-keyless
+    match: {source: [github], usage: [code-signing], attr: {mode: keyless}, status: [at-risk, legacy, unknown, stopgap]}
+    action: cannot-fix-yet
+    title: "{tool} keyless signing in {repo} uses {algorithm} certificates chosen by Sigstore"
+    steps:
+      - "Keyless signing at {location} gets a short-lived certificate from Sigstore's Fulcio CA (GitHub artifact attestations use Sigstore too). The key algorithm is ECDSA P-256 by default and is set by the Sigstore client and service, not by your workflow."
+      - "Keep signing: short-lived keys and the transparency log limit what a future break exposes. If your cosign version and Sigstore instance offer a P-384 signing algorithm, consider selecting it."
+      - "Track the Sigstore post-quantum roadmap and record this dependency in the mitigation plan."
+    references:
+      - https://docs.sigstore.dev/
+      - https://github.com/sigstore/cosign
+      - https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations
+
+  - id: github-cosign-key
+    match: {source: [github], usage: [code-signing], attr: {tool: [cosign]}, status: [at-risk, legacy, unknown]}
+    action: certificates-pki
+    title: Check the cosign signing key in {repo} and move it to P-384
+    steps:
+      - "The workflow at {location} signs with a stored cosign key ({key_ref}). cosign generate-key-pair creates ECDSA P-256 keys, so this is assumed to be {algorithm}; confirm the real type before acting."
+      - "For a KMS key, create a new asymmetric signing key with EC P-384 (e.g. EC_SIGN_P384_SHA384 in Cloud KMS, ECC_NIST_P384 in AWS KMS), point --key at it, and publish the new public key to verifiers."
+      - "Keep the old public key available for verifying existing signatures, then retire the private key."
+      - "Plan ML-DSA signing once cosign, your KMS and your verifiers support it."
+    references:
+      - https://github.com/sigstore/cosign/blob/main/doc/cosign_generate-key-pair.md
+
+  - id: github-minisign
+    match: {source: [github], usage: [code-signing], attr: {tool: [minisign]}}
+    action: cannot-fix-yet
+    title: minisign in {repo} only supports Ed25519
+    steps:
+      - "minisign at {location} always signs with Ed25519; there is no other algorithm to choose."
+      - "Keep it for now and record it in the mitigation plan. If you need a CNSA 1.0 stopgap, sign the same artifacts with a P-384 or RSA-3072+ key in another tool (GPG, cosign with a P-384 KMS key) alongside it."
+
+  - id: github-apple-codesign
+    match: {source: [github], usage: [code-signing], attr: {tool: [codesign]}}
+    action: cannot-fix-yet
+    title: Apple code signing in {repo} uses a certificate issued by Apple
+    steps:
+      - "The signing certificate used at {location} is issued by Apple's developer CA; its key type is set by the certificate request and by what Apple accepts. The algorithm is assumed ({algorithm}), not observed."
+      - "Check the certificate (security find-identity -v -p codesigning, then inspect it) and, at the next renewal, request the strongest key type Apple accepts."
+      - "Record the dependency on Apple's CA in the mitigation plan."
+
+  - id: github-gpg-member-key
+    match: {source: [github], usage: [code-signing], attr: {key_format: [openpgp]}, status: [at-risk, legacy, unknown]}
+    action: certificates-pki
+    title: Add an RSA-3072+ or P-384 GPG signing subkey for {user}
+    steps:
+      - "The GPG key at {location} is {algorithm}. Commits signed with it are verified against it on GitHub."
+      - "Add a stronger signing subkey: gpg --quick-add-key <fingerprint> rsa3072 sign (or nistp384 sign), upload the updated public key to GitHub, and set git config user.signingkey to the new subkey."
+      - "Keep the old public key on GitHub so existing signatures still verify; expire or revoke the old subkey once it is no longer used."
+      - "Plan post-quantum OpenPGP keys once the PQC extension to OpenPGP is published and supported by GnuPG and GitHub."
+    references:
+      - https://docs.github.com/en/authentication/managing-commit-signature-verification
+      - https://datatracker.ietf.org/doc/draft-ietf-openpgp-pqc/
+
+  - id: github-ssh-signing-key
+    match: {source: [github], usage: [code-signing], attr: {key_format: [ssh]}, status: [at-risk, legacy, unknown]}
+    action: certificates-pki
+    title: Replace the {algorithm} SSH signing key of {user}
+    steps:
+      - "The SSH signing key at {location} is {algorithm}. GitHub has no post-quantum SSH key type yet."
+      - "Stopgap: ssh-keygen -t ecdsa -b 384 (or RSA 3072+), add it on GitHub as a signing key, and set git config user.signingkey to it."
+      - "Keep the old public key on GitHub so existing signatures still verify, and record the classical signing key in the mitigation plan."
+    references:
+      - https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification
+
+  - id: github-workflow-signing-key
+    match: {source: [github], usage: [code-signing], attr: {tool: [gpg, git, notation, jarsigner, signtool]}, status: [at-risk, legacy, unknown]}
+    action: certificates-pki
+    title: Check the {tool} signing key used in {repo} and move it to RSA-3072+ or P-384
+    steps:
+      - "{tool} signs at {location}. The key type is {algorithm} (assumed when no size is visible in the workflow); confirm it from the key or certificate in your secrets store."
+      - "Generate or request a new signing key of RSA-3072+ or ECDSA P-384 (for code-signing certificates, at the next renewal), update the workflow secret, and publish the new public key or certificate to verifiers."
+      - "Keep the old public key available for existing signatures. For firmware or software signing, plan LMS/XMSS or ML-DSA once your toolchain supports it (PP-26-4956 p.6)."
+    references:
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF

@@ -53,6 +53,14 @@ rules:
     basis: guidance
     source: "NIST FIPS 203/204/205 and NIST IR 8547 https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8547.ipd.pdf"
 
+  - id: xwing
+    match:
+      algorithm: [X-Wing]
+    status: pq-ready
+    basis: inference
+    source: "X-Wing hybrid KEM (ML-KEM-768 + X25519), IETF draft-connolly-cfrg-xwing-kem https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/"
+    note: Post-quantum through its ML-KEM-768 component, but not itself a NIST standard; classified by inference.
+
   - id: pq-nonstandard-hybrid
     match:
       algorithm: [sntrup761x25519]
