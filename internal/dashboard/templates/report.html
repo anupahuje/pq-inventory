@@ -56,7 +56,7 @@
   <div class="acc-body">{{template "factors" .Factors}}{{template "finding-detail" .}}</div>
 </details>{{else}}<div class="empty"><div class="empty-title">No findings</div>The scan found no public-key cryptography in the inputs it was given.</div>{{end}}
 
-<div class="page-head mt-8" id="products"><div class="label">Products</div><h1 class="page-title">Products</h1></div>
+<div class="page-head mt-8" id="products"><div class="label">Products</div><h1 class="page-title">Products</h1><p class="page-sub">Findings grouped by product or vendor.</p></div>
 {{if .Products}}{{template "products-table" dict "Rows" .Products "Static" true}}{{else}}<div class="empty"><div class="empty-title">No product was identified</div>Collectors record a product when they can observe one.</div>{{end}}
 {{if .Without}}<p class="muted small mt-2">{{.Without}} {{plural .Without "finding has" "findings have"}} no product recorded.</p>{{end}}
 
