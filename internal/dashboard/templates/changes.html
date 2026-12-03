@@ -1,0 +1,19 @@
+{{define "content"}}{{with .D}}
+{{template "header" dict "Label" "Changes" "Title" "What changed between runs" "Sub" "New findings, findings whose status or details changed, and findings that are gone."}}
+<nav class="tabs" aria-label="Kind">
+  <a class="tab{{if not .Kind}} on{{end}}" href="/changes">All<span class="mono">{{.All}}</span></a>
+  <a class="tab{{if eq .Kind "new"}} on{{end}}" href="/changes?kind=new">New<span class="mono">{{index .Counts "new"}}</span></a>
+  <a class="tab{{if eq .Kind "changed"}} on{{end}}" href="/changes?kind=changed">Changed<span class="mono">{{index .Counts "changed"}}</span></a>
+  <a class="tab{{if eq .Kind "gone"}} on{{end}}" href="/changes?kind=gone">Gone<span class="mono">{{index .Counts "gone"}}</span></a>
+</nav>
+{{if .Rows}}<div class="tbl-wrap"><table class="tbl"><thead><tr><th>When</th><th>Change</th><th>Finding</th><th>What changed</th><th>Status now</th></tr></thead><tbody>
+{{range .Rows}}<tr>
+  <td class="nowrap muted">{{.At}}</td>
+  <td>{{template "state" dict "Kind" .State "Text" .KindLabel}}</td>
+  <td class="wide">{{if .Linked}}<a class="t-title" href="{{.F.URL}}">{{.F.Title}}</a>{{else}}<span class="strong">{{.F.Title}}</span>{{end}}<div class="sub mono">{{.F.Algorithm}} · {{.F.Location}}</div></td>
+  <td>{{if .Diff}}{{range .Diff}}<div class="small nowrap">{{.}}</div>{{end}}{{else if eq .Kind "gone"}}<span class="muted">no longer observed</span>{{else if eq .Kind "new"}}<span class="muted">first seen</span>{{else}}<span class="muted">details changed</span>{{end}}</td>
+  <td class="nowrap">{{if eq .Kind "gone"}}<span class="muted">was {{.F.StatusLabel}}</span>{{else}}{{template "status" .F}}{{end}}</td>
+</tr>{{end}}
+</tbody></table></div>
+{{else}}<div class="empty"><div class="empty-title">No changes recorded</div>Changes appear after the second run of a connection.</div>{{end}}
+{{end}}{{end}}

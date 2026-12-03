@@ -1,0 +1,64 @@
+{{define "report"}}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>pq-inventory report · {{.O.Generated}}</title>
+<style>{{.CSS}}</style>
+<script>{{.ThemeJS}}</script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>pq-inventory</a>
+  <nav class="tabs" aria-label="Sections">
+    <a class="tab" href="#top">Overview</a>
+    {{if .T.Total}}<a class="tab" href="#tls">TLS 1.3 readiness<span class="mono">{{.T.Total}}</span></a>{{end}}
+    <a class="tab" href="#findings">Findings<span class="mono">{{len .Findings}}</span></a>
+    <a class="tab" href="#products">Products<span class="mono">{{len .Products}}</span></a>
+  </nav>
+  <div class="topbar-end js-only" role="group" aria-label="Theme">
+    <span class="label">Theme</span>
+    <button type="button" class="btn btn-sm btn-ghost" data-theme-set="light">Light</button>
+    <button type="button" class="btn btn-sm btn-ghost" data-theme-set="dark">Dark</button>
+    <button type="button" class="btn btn-sm btn-ghost" data-theme-set="auto">Auto</button>
+  </div>
+</header>
+<div class="main"><main class="page" id="top">
+{{template "header" dict "Label" (printf "Report · %s" .O.Generated) "Title" "What to fix first" "Sub" .O.Verdict}}
+{{template "tiles" dict "Tiers" .O.Tiers "Factors" .O.Factors "Static" true}}
+
+{{template "section" dict "N" "01" "T" "Fix first" "More" (and .O.FixMore (printf "%d more below" .O.FixMore)) "MoreURL" "#findings"}}
+{{if .O.Fix}}<div class="rows">{{range .O.Fix}}{{template "frow" dict "F" . "Href" (printf "#f-%s" .ID)}}{{end}}</div>
+<p class="muted small mt-2">Tier 1: not approved under the {{.O.Profile.Name}} profile and at least one of the advisory's priority factors applies. Each chip names the factor and where it came from; dashed chips are inferred.</p>
+{{else}}<div class="empty"><div class="empty-title">Nothing in tier 1</div>No finding is both not approved and flagged by a priority factor.</div>{{end}}
+
+{{template "section" dict "N" "02" "T" "Then" "More" (and .O.ThenMore (printf "%d more below" .O.ThenMore)) "MoreURL" "#findings"}}
+{{if .O.Then}}<div class="rows">{{range .O.Then}}{{template "frow" dict "F" . "Href" (printf "#f-%s" .ID)}}{{end}}</div>
+{{else}}<div class="empty"><div class="empty-title">Nothing in tier 2</div>No finding is not approved without a priority factor.</div>{{end}}
+
+{{template "section" dict "N" "03" "T" "By system type"}}
+{{template "systems" dict "Systems" .O.Systems "Static" true}}
+<p class="muted small mt-2">System types follow the list in NSA PP-26-4956 p.1. "None found" means no scanned source reported one, not that none exist.</p>
+
+{{if .T.Total}}<div class="page-head mt-8" id="tls"><div class="label">TLS 1.3 readiness</div><h1 class="page-title">Move TLS services to TLS 1.3</h1><p class="page-sub">Advisory action 2 (NSA PP-26-4956 p.2): TLS 1.3 with post-quantum or hybrid key exchange, weaker elliptic curves and deprecated DH groups removed, and TLS 1.2 per CNSA 1.0 only where TLS 1.3 is not possible.</p></div>
+{{template "tls-body" dict "T" .T "Static" true}}{{end}}
+
+<div class="page-head mt-8" id="findings"><div class="label">Findings</div><h1 class="page-title">Every place public-key cryptography is used</h1><p class="page-sub">Ranked the way NSA PP-26-4956 p.1 says to prioritize. Open a finding for evidence, classification and the fix.</p></div>
+<form class="filters js-only" data-client-filters>
+  {{range .Selects}}<label class="field"><span class="label">{{.Label}}</span><select class="select" name="{{.Name}}">{{range .Options}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>{{end}}
+  <label class="field"><span class="label">Search</span><input class="input" type="search" name="q" placeholder="location, algorithm, product"></label>
+  <button class="btn btn-ghost" type="reset">Clear</button>
+</form>
+<p class="muted small mb-3"><span id="shown">{{len .Findings}}</span> of {{len .Findings}} findings shown. Basis: a solid outline means published guidance, a dashed outline means inference.</p>
+{{range .Findings}}<details class="acc" id="f-{{.ID}}" data-finding data-system="{{.System}}" data-factor="{{.FactorNames}}" data-tier="{{.Tier}}" data-status="{{.Status}}{{if or (eq .Status "legacy") (eq .Status "at-risk")}} not-approved{{end}}" data-source="{{.Source}}" data-exposure="{{.Exposure}}" data-basis="{{.Basis}}{{if .AnyInference}} inference{{end}}" data-text="{{.Text}}">
+  <summary>{{template "tier" .}}<span class="acc-title">{{.Title}}</span><span class="muted mono">{{.Algorithm}} · {{.Location}}</span>{{template "status" .}}{{template "basis" .}}</summary>
+  <div class="acc-body">{{template "factors" .Factors}}{{template "finding-detail" .}}</div>
+</details>{{else}}<div class="empty"><div class="empty-title">No findings</div>The scan found no public-key cryptography in the inputs it was given.</div>{{end}}
+
+<div class="page-head mt-8" id="products"><div class="label">Products</div><h1 class="page-title">Products that carry the cryptography</h1><p class="page-sub">Which products and versions use public-key cryptography, worst status first, so vendors can be asked for a date.</p></div>
+{{if .Products}}{{template "products-table" dict "Rows" .Products "Static" true}}{{else}}<div class="empty"><div class="empty-title">No product was identified</div>Collectors record a product when they can observe one.</div>{{end}}
+{{if .Without}}<p class="muted small mt-2">{{.Without}} {{plural .Without "finding has" "findings have"}} no product recorded.</p>{{end}}
+
+<p class="foot-note">Generated {{.O.Generated}} by pq-inventory{{if .Version}} {{.Version}}{{end}} with profile <span class="mono">{{.O.Profile.Name}}</span> v{{.O.Profile.Version}}. {{.O.Applic}} This file is self-contained: it loads nothing from the network.</p>
+</main></div>
+<script>{{.JS}}</script>
+</body></html>{{end}}

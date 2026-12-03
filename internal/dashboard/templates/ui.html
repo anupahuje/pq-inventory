@@ -1,0 +1,156 @@
+{{/* Base components. Every page builds from these so tier, basis and state look the same everywhere. */}}
+
+{{define "tier"}}<span class="badge sev sev-{{.TierSev}} tier-{{.Tier}}" title="Tier {{.Tier}}: {{.TierName}}"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Tier {{.Tier}}</span>{{end}}
+
+{{define "state"}}<span class="state state-{{.Kind}}"><span class="dot" aria-hidden="true"></span><span class="state-text">{{.Text}}</span></span>{{end}}
+
+{{define "status"}}<span class="state state-{{.StatusState}}"><span class="dot" aria-hidden="true"></span><span class="state-text">{{.StatusLabel}}</span></span>{{end}}
+
+{{/* Basis: solid outline = published guidance, dashed = inference. The word is always printed. */}}
+{{define "basisbadge"}}{{if eq . "guidance"}}<span class="badge conf-solid" title="Rests on published guidance">guidance</span>{{else if eq . "inference"}}<span class="badge conf-dashed" title="Rests on inference, not on published guidance">inference</span>{{else}}<span class="badge conf-dotted" title="No rule in the profile matches">no rule</span>{{end}}{{end}}
+
+{{define "basis"}}{{template "basisbadge" .Basis}}{{if .ReasonInferred}} <span class="badge conf-dashed" title="The status rests on guidance. The commonly given reason for it is an inference.">reason: inference</span>{{end}}{{end}}
+
+{{define "factors"}}{{if .}}<span class="chips">{{range .}}<span class="chip{{if .Inferred}} inferred{{end}}"><span>{{factorLabel .Name}}</span><span class="chip-src">{{.Source}}</span>{{if .Inferred}}<span class="chip-inf">inferred</span>{{end}}</span>{{end}}</span>{{end}}{{end}}
+
+{{/* In tables: the factor name, with the source as a tooltip. The inferred mark stays visible. */}}
+{{define "factors-compact"}}<span class="chips">{{range .}}<span class="chip nowrap{{if .Inferred}} inferred{{end}}" title="Source: {{.Source}}"><span>{{factorLabel .Name}}</span>{{if .Inferred}}<span class="chip-inf">inferred</span>{{end}}</span>{{end}}</span>{{end}}
+
+{{define "section"}}<div class="section"{{if .ID}} id="{{.ID}}"{{end}}><span class="label">{{.N}}</span><h2 class="section-title">{{.T}}</h2>{{if .More}}<a class="link section-end muted" href="{{.MoreURL}}">{{.More}}</a>{{end}}</div>{{end}}
+
+{{define "header"}}<div class="page-head"><div class="label">{{.Label}}</div><h1 class="page-title">{{.Title}}</h1>{{if .Sub}}<p class="page-sub">{{.Sub}}</p>{{end}}</div>{{end}}
+
+{{/* One ranked finding as a row. .F is the finding, .Href where it links. */}}
+{{define "frow"}}<a class="row" href="{{.Href}}">
+  <div>{{template "tier" .F}}</div>
+  <div>
+    <div class="row-title">{{.F.Title}}</div>
+    <div class="row-meta"><span class="mono">{{.F.Algorithm}}</span> · <span class="mono">{{.F.Location}}</span> · {{.F.SystemLabel}}</div>
+    {{template "factors" .F.Factors}}
+  </div>
+  <div class="row-end">{{template "status" .F}}{{template "basis" .F}}<span aria-hidden="true">→</span></div>
+</a>{{end}}
+
+{{define "tiles"}}<div class="cells cells-5">{{range .Tiers}}
+  <a class="cell{{if not .Value}} cell-zero{{end}}" {{if $.Static}}href="#findings"{{else}}href="{{.URL}}"{{end}}>
+    <span class="badge sev sev-{{.Sev}}">{{.Label}}</span>
+    <div class="cell-value">{{.Value}}</div>
+    <div class="cell-note">{{.Note}}</div>
+  </a>{{end}}</div>
+<div class="cells cells-4">{{range .Factors}}
+  <a class="cell{{if not .Value}} cell-zero{{end}}" {{if $.Static}}href="#findings"{{else}}href="{{.URL}}"{{end}}>
+    <div class="label">{{.Label}}</div>
+    <div class="cell-value">{{.Value}}</div>
+    <div class="cell-note">not approved, {{.Note}}{{if .Inferred}} · <span class="nowrap">{{.Inferred}} inferred</span>{{end}}</div>
+  </a>{{end}}</div>{{end}}
+
+{{define "systems"}}<div class="cells cells-4">{{range .Systems}}
+  <a class="cell{{if not .Total}} cell-zero{{end}}" {{if $.Static}}href="#findings"{{else}}href="{{.URL}}"{{end}}>
+    <div class="label">{{.Label}}</div>
+    <div class="cell-value sm">{{.Total}}</div>
+    <svg class="sbar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="100" height="4"/>{{range .Segs}}<rect class="{{.Class}}" x="{{printf "%.2f" .X}}" y="0" width="{{printf "%.2f" .W}}" height="4"/>{{end}}</svg>
+    <div class="cell-note">{{.Note}}</div>
+  </a>{{end}}</div>{{end}}
+
+{{/* Everything known about one finding. Used by the finding page and by report.html. */}}
+{{define "finding-detail"}}
+{{template "section" dict "N" "01" "T" "What was found"}}
+<div class="callout"><span class="anywhere">{{if .Observed}}{{.Observed}}{{else}}No observation text was recorded.{{end}}</span></div>
+<div class="card mt-3"><div class="card-body"><dl class="kv">
+  <dt>Algorithm</dt><dd class="mono">{{.Algorithm}}</dd>
+  {{if .Size}}<dt>Key size</dt><dd>{{.Size}}</dd>{{end}}
+  {{if .Fingerprint}}<dt>Public key fingerprint</dt><dd class="mono">{{.Fingerprint}}</dd>{{end}}
+  <dt>Location</dt><dd class="mono">{{.Location}}</dd>
+  {{if .PathLine}}<dt>File</dt><dd class="mono">{{.PathLine}}</dd>{{end}}
+  <dt>System type</dt><dd>{{.SystemLabel}}</dd>
+  <dt>Used for</dt><dd>{{.Usage}}</dd>
+  {{if .Product}}<dt>Product</dt><dd>{{.Product}}</dd>{{end}}
+  {{if .Version}}<dt>Version</dt><dd class="mono">{{.Version}}</dd>{{end}}
+  <dt>Exposure</dt><dd>{{.Exposure}}</dd>
+  <dt>Found by</dt><dd>{{.Source}} collector, {{.Confidence}} confidence</dd>
+  {{if .ObservedAt}}<dt>Observed</dt><dd>{{.ObservedAt}}</dd>{{end}}
+  {{if .Owner}}<dt>Owner</dt><dd>{{.Owner}}</dd>{{end}}
+</dl></div></div>
+
+{{template "section" dict "N" "02" "T" "Why it is ranked here"}}
+<div class="card"><div class="card-body"><dl class="kv">
+  <dt>Tier</dt><dd>{{template "tier" .}} <span class="muted">{{.TierName}}</span></dd>
+  <dt>Priority factors</dt><dd>{{if .Factors}}<div class="stack">{{range .Factors}}<div><span class="chip{{if .Inferred}} inferred{{end}}"><span>{{factorLabel .Name}}</span>{{if .Inferred}}<span class="chip-inf">inferred</span>{{end}}</span> <span class="muted">Source: {{.Source}}</span></div>{{end}}</div>{{else}}<span class="muted">None of the advisory's factors apply (internet-facing, long-lived data, mission-critical, widely depended on).</span>{{end}}</dd>
+  <dt>Score</dt><dd>{{.Score}} of 100 <span class="muted">({{.Severity}})</span></dd>
+</dl></div></div>
+
+{{template "section" dict "N" "03" "T" "Classification"}}
+<div class="card"><div class="card-body"><dl class="kv">
+  <dt>Status</dt><dd>{{template "status" .}}</dd>
+  <dt>Status rests on</dt><dd>{{template "basisbadge" .Basis}}{{if eq .Basis "inference"}} <span class="muted">This status is an inference, not published guidance.</span>{{end}}</dd>
+  {{if .C.Source}}<dt>Citation</dt><dd>{{.C.Source}}</dd>{{end}}
+  {{if .C.RuleID}}<dt>Rule</dt><dd class="mono">{{.C.RuleID}}</dd>{{end}}
+  {{if .C.Note}}<dt>Note</dt><dd>{{.C.Note}}</dd>{{end}}
+</dl></div></div>
+{{if .C.Rationale}}<div class="callout mt-3{{if eq (printf "%s" .C.RationaleBasis) "inference"}} callout-dashed{{end}}">
+  <div class="flex items-center gap-2 mb-2"><span class="label">Rationale</span>{{template "basisbadge" (printf "%s" .C.RationaleBasis)}}</div>
+  <div>{{.C.Rationale}}</div>
+  {{if eq (printf "%s" .C.RationaleBasis) "inference"}}<div class="muted small mt-2">This explanation is an inference. The cited guidance gives the status, not this reason.</div>{{end}}
+  {{if .C.RationaleSource}}<div class="muted small mt-1">Source: {{.C.RationaleSource}}</div>{{end}}
+</div>{{end}}
+
+{{template "section" dict "N" "04" "T" "How to fix it"}}
+{{if .Fix}}<div class="card"><div class="card-head"><span class="strong">{{.Fix.Title}}</span>{{if .Fix.Action}}<span class="badge">{{.Fix.Action}}</span>{{end}}</div><div class="card-body">
+  {{if .Fix.Steps}}<ol class="steps">{{range .Fix.Steps}}<li><span class="preline">{{.}}</span></li>{{end}}</ol>{{else}}<p class="muted">No steps are recorded for this fix.</p>{{end}}
+  {{if .Fix.Refs}}<div class="label mt-4 mb-2">References</div><ul class="stack small">{{range .Fix.Refs}}<li>{{if .URL}}<a class="link ref" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}</li>{{end}}</ul>{{end}}
+</div></div>{{else}}<p class="muted">No fix recipe matches this finding yet.</p>{{end}}
+
+{{if .Attrs}}{{template "section" dict "N" "05" "T" "Attributes"}}
+<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Attribute</th><th>Value</th></tr></thead><tbody>
+{{range .Attrs}}<tr><td class="mono nowrap">{{.K}}</td><td class="mono anywhere">{{.V}}</td></tr>{{end}}
+</tbody></table></div>{{end}}
+{{end}}
+
+{{/* TLS 1.3 readiness (NSA PP-26-4956 action 2). .T is the tlsView, .Static is true in report.html. */}}
+{{define "tls-body"}}
+<div class="cells cells-4">
+  <div class="cell"><div class="label">TLS 1.3 everywhere?</div><div class="cell-value sm">{{if .T.AllTLS13}}{{template "state" dict "Kind" "ok" "Text" "Yes"}}{{else}}{{template "state" dict "Kind" "bad" "Text" "No"}}{{end}}</div><div class="cell-note">{{.T.TLS13}} of {{.T.Total}} {{plural .T.Total "endpoint accepts" "endpoints accept"}} TLS 1.3{{if .T.Legacy}} · {{.T.Legacy}} still {{plural .T.Legacy "accepts" "accept"}} TLS 1.1 or lower{{end}}</div></div>
+  <div class="cell{{if not .T.PQ}} cell-zero{{end}}"><div class="label">PQ hybrid key exchange</div><div class="cell-value">{{.T.PQ}}</div><div class="cell-note">of {{.T.Total}} negotiate it{{if .T.PQPartial}} · {{.T.PQPartial}} support it but do not prefer it{{end}}</div></div>
+  <div class="cell{{if not .T.Weak}} cell-zero{{end}}"><div class="label">Weak groups present</div><div class="cell-value">{{.T.Weak}}</div><div class="cell-note">{{plural .T.Weak "endpoint accepts" "endpoints accept"}} weaker curves or deprecated DH groups</div></div>
+  <div class="cell{{if not .T.Plan}} cell-zero{{end}}"><div class="label">Mitigation plan</div><div class="cell-value">{{.T.Plan}}</div><div class="cell-note">cannot reach TLS 1.3 or CNSA TLS 1.2 by configuration</div></div>
+</div>
+
+{{template "section" dict "N" "01" "T" "Endpoints"}}
+<div class="tbl-wrap"><table class="tbl tbl-tight"><thead><tr><th>Endpoint</th><th>Verdict</th><th>TLS 1.3</th><th>TLS 1.2</th><th>Older TLS</th><th>PQ hybrid</th><th>Weak groups</th></tr></thead><tbody>
+{{range .T.Rows}}<tr id="tls-{{.N}}">
+  <td class="wide"><div class="strong mono anywhere">{{.Endpoint}}</div><div class="sub">{{.Kind}}{{if .Product}} · {{.Product}}{{end}} · {{if .Exposure}}{{.Exposure}}{{else}}unknown{{end}} exposure · {{.Source}}</div>{{if .Policy}}<div class="sub">Policy: {{.Policy}}</div>{{end}}
+    <details class="disclose mt-2"><summary>Steps and validation</summary><div class="disclose-body">
+      {{if .VerdictText}}<p class="mb-3">{{.VerdictText}}</p>{{end}}
+      {{if .Steps}}<ol class="steps">{{range .Steps}}<li><span class="preline anywhere">{{.}}</span></li>{{end}}</ol>{{else}}<p class="muted">No configuration change is needed.</p>{{end}}
+      {{if .Validate}}<div class="label mt-4 mb-2">How to validate</div><p class="preline">{{.Validate}}</p>{{end}}
+      {{if and .FindingURLs (not $.Static)}}<div class="label mt-4 mb-2">Findings</div><div class="chips">{{range .FindingURLs}}<a class="pill mono" href="{{.V}}">{{.K}}</a>{{end}}</div>{{end}}
+    </div></details></td>
+  <td>{{template "state" dict "Kind" .State "Text" .VerdictLabel}}</td>
+  <td>{{template "state" dict "Kind" .V13State "Text" .V13Text}}</td>
+  <td>{{template "state" dict "Kind" .V12State "Text" .V12Text}}</td>
+  <td>{{template "state" dict "Kind" .LegacyState "Text" .LegacyTx}}</td>
+  <td>{{template "state" dict "Kind" .PQState "Text" (or .PQ "no")}}</td>
+  <td>{{if .WeakGroups}}<span class="mono anywhere">{{join .WeakGroups ", "}}</span>{{else}}<span class="muted">none</span>{{end}}</td>
+</tr>{{end}}
+</tbody></table></div>
+
+{{template "section" dict "N" "02" "T" "Mitigation plan: cannot reach TLS 1.3 or CNSA TLS 1.2"}}
+{{if .T.Mitigation}}<div class="rows">{{range .T.Mitigation}}<div class="row row-wide">
+  <div>{{template "state" dict "Kind" "bad" "Text" "Mitigation plan"}}</div>
+  <div><div class="row-title mono">{{.Endpoint}}</div><div class="row-meta">{{.Kind}}{{if .Product}} · {{.Product}}{{end}}{{if .VerdictText}} · {{.VerdictText}}{{end}}</div></div>
+  <div class="row-end"><a class="link" href="#tls-{{.N}}">Steps</a></div>
+</div>{{end}}</div>
+<p class="muted small mt-2">The advisory asks for a mitigation plan for systems that cannot be upgraded (PP-26-4956 p.4): record product, owner, compensating controls and the vendor's date.</p>
+{{else}}<div class="empty"><div class="empty-title">Nothing needs a mitigation plan</div>Every endpoint can reach TLS 1.3, or TLS 1.2 per CNSA 1.0, by configuration.</div>{{end}}
+{{end}}
+
+{{define "products-table"}}<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Product</th><th>Version</th><th>Where used</th><th>Algorithms</th><th>Worst status</th><th>Owner</th></tr></thead><tbody>
+{{range .Rows}}<tr>
+  <td>{{if $.Static}}<span class="strong">{{.Product}}</span>{{else}}<a class="t-title" href="{{.URL}}">{{.Product}}</a>{{end}}</td>
+  <td class="mono">{{if .Version}}{{.Version}}{{else}}<span class="muted">not observed</span>{{end}}</td>
+  <td class="wide"><div>{{.Count}} {{plural .Count "use" "uses"}}</div>{{range .Locations}}<div class="sub mono">{{.}}</div>{{end}}{{if .More}}<div class="sub">and {{.More}} more</div>{{end}}</td>
+  <td class="mono">{{join .Algorithms ", "}}</td>
+  <td>{{template "state" dict "Kind" .WorstState "Text" .WorstLabel}}</td>
+  <td><span class="badge conf-dotted">later</span></td>
+</tr>{{end}}
+</tbody></table></div>{{end}}

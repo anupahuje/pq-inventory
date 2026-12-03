@@ -1,0 +1,64 @@
+{{define "csrf"}}<input type="hidden" name="csrf" value="{{.}}">{{end}}
+{{define "content"}}
+{{template "header" dict "Label" "Connections" "Title" "Sources" "Sub" "Each connection reads one source with read-only access. Secrets are stored in the operating system keychain or a private file, never shown here."}}
+{{if .Flash}}<div class="callout callout-ok mb-4" role="status">{{.Flash}}</div>{{end}}
+{{if .Err}}<div class="callout callout-bad mb-4" role="alert">{{.Err}}</div>{{end}}
+
+{{template "section" dict "N" "01" "T" "Connected"}}
+{{if .D.Conns}}
+{{range .D.Conns}}<div class="card" id="conn-{{.ID}}">
+  <div class="card-head"><div class="flex items-center gap-3 wrap"><span class="strong">{{.Name}}</span><span class="badge">{{.Kind}}</span></div>{{template "state" dict "Kind" .State "Text" .StateText}}</div>
+  <div class="card-body">
+    <dl class="kv">
+      <dt>Last run</dt><dd>{{if .LastRun}}{{.LastRun}}{{else}}<span class="muted">not run yet</span>{{end}}</dd>
+      {{if .NextRun}}<dt>Next run</dt><dd>{{.NextRun}}</dd>{{end}}
+      <dt>Found</dt><dd>{{.Assets}} {{plural .Assets "asset" "assets"}}{{if .Notes}}, {{.Notes}} {{plural .Notes "note" "notes"}}{{end}}</dd>
+      {{range .Config}}<dt>{{.K}}</dt><dd class="mono">{{.V}}</dd>{{end}}
+    </dl>
+    {{if .LastError}}<div class="callout callout-bad mt-3"><span class="label">Last error</span><div class="anywhere mt-1">{{.LastError}}</div></div>{{end}}
+    {{if .Checked}}{{if .Problems}}<div class="callout callout-warn mt-3"><span class="label">Check found {{len .Problems}} {{plural (len .Problems) "problem" "problems"}}</span>
+      <ol class="steps mt-3">{{range .Problems}}<li><div><div>{{.Detail}}</div>{{if .Fix}}<div class="muted small mt-1">Fix: {{.Fix}}</div>{{end}}</div></li>{{end}}</ol></div>
+    {{else}}<div class="callout callout-ok mt-3">Check passed: this connection has the read-only access it needs.</div>{{end}}{{end}}
+  </div>
+  <div class="card-foot">
+    <form method="post" action="{{.CheckPath}}">{{template "csrf" $.CSRF}}<button class="btn btn-sm">Check</button></form>
+    <form method="post" action="{{.ScanURL}}">{{template "csrf" $.CSRF}}<button class="btn btn-sm"{{if .Running}} disabled{{end}}>Scan now</button></form>
+    <details class="disclose ml-auto"><summary>Disconnect</summary>
+      <form class="disclose-body flex items-center gap-3 wrap" method="post" action="{{.DisconnectPath}}">{{template "csrf" $.CSRF}}<input type="hidden" name="confirm" value="yes">
+        <span class="small">Removes this connection, everything it found and its stored secrets. This cannot be undone.</span>
+        <button class="btn btn-sm btn-danger">Confirm disconnect</button></form>
+    </details>
+  </div>
+</div>{{end}}
+<form class="mt-3" method="post" action="/connections/scan">{{template "csrf" .CSRF}}<button class="btn">Scan all now</button></form>
+{{else}}<div class="empty"><div class="empty-title">No connections yet</div>Pick a source below, or import a file.</div>{{end}}
+
+{{template "section" dict "N" "02" "T" "Connect"}}
+{{range .D.Guides}}{{$g := .}}<details class="acc" id="connect-{{.Kind}}">
+  <summary><span class="acc-title">{{.Title}}</span><span class="muted">{{.Summary}}</span></summary>
+  <div class="acc-body">
+    {{if .Steps}}<ol class="steps">{{range $i, $s := .Steps}}<li><div><div class="step-title">{{$s.Title}}</div>{{if $s.Body}}<div class="muted preline">{{linkify $s.Body}}</div>{{end}}
+      {{if $s.Command}}<div class="codebox"><pre class="code" id="cmd-{{$g.Kind}}-{{$i}}">{{$s.Command}}</pre><button type="button" class="btn btn-sm copy js-only" data-copy="cmd-{{$g.Kind}}-{{$i}}">Copy</button></div>{{end}}</div></li>{{end}}</ol>{{end}}
+    {{if .Fields}}<form class="stack gap-3 mt-6" method="post" action="/connections/new?kind={{.Kind}}" autocomplete="off">{{template "csrf" $.CSRF}}
+      {{range .Fields}}{{$id := fieldID $g.Kind .Name}}
+      {{if eq .Kind "checkbox"}}<div class="field"><label class="field field-check" for="{{$id}}"><input type="checkbox" id="{{$id}}" name="{{.Name}}" value="true"><span>{{.Label}}</span></label>{{if .Help}}<span class="field-help">{{.Help}}</span>{{end}}</div>
+      {{else}}<div class="field"><label class="label" for="{{$id}}">{{.Label}}{{if .Required}} · required{{end}}{{if .Secret}} · secret{{end}}</label>
+        {{if .Secret}}<input class="input" type="password" id="{{$id}}" name="{{.Name}}" autocomplete="off" spellcheck="false"{{if .Required}} required{{end}}>
+        {{else if eq .Kind "textarea"}}<textarea class="textarea" id="{{$id}}" name="{{.Name}}" placeholder="{{.Placeholder}}" spellcheck="false"{{if .Required}} required{{end}}></textarea>
+        {{else}}<input class="input" type="text" id="{{$id}}" name="{{.Name}}" placeholder="{{.Placeholder}}" spellcheck="false"{{if .Required}} required{{end}}>{{end}}
+        {{if .Help}}<span class="field-help">{{.Help}}</span>{{end}}</div>{{end}}
+      {{end}}
+      <div><button class="btn btn-primary">Connect {{.Title}}</button></div>
+    </form>{{end}}
+  </div>
+</details>{{else}}<div class="empty">No connector kinds are registered in this build.</div>{{end}}
+
+{{template "section" dict "N" "03" "T" "Import a file"}}
+<div class="card"><div class="card-body">
+  <p class="muted mb-3">Upload an inventory you already keep (YAML or CSV, up to 8 MB): appliances, vendor products, anything a connector cannot read. It is stored on this machine as an import connection.</p>
+  <form class="flex items-center gap-3 wrap" method="post" action="/connections/import" enctype="multipart/form-data">{{template "csrf" .CSRF}}
+    <input type="file" name="file" accept=".yaml,.yml,.csv" required>
+    <button class="btn">Import</button>
+  </form>
+</div></div>
+{{end}}

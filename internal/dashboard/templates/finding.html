@@ -1,0 +1,7 @@
+{{define "content"}}{{with .D}}
+<div class="crumbs"><a href="/findings">Findings</a><span>/</span><a href="/findings?system={{.System}}">{{.SystemLabel}}</a><span>/</span><span>#{{.Rank}}</span></div>
+<div class="flex wrap items-center gap-2 mb-3">{{template "tier" .}}{{template "basis" .}}{{template "status" .}}</div>
+<h1 class="page-title">{{.Title}}</h1>
+<p class="page-sub"><span class="mono">{{.Algorithm}}</span> at <span class="mono anywhere">{{.Location}}</span></p>
+{{template "finding-detail" .}}
+{{end}}{{end}}

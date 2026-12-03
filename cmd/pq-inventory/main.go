@@ -20,6 +20,7 @@ import (
 	"github.com/mvdmanish4/pq-inventory/internal/collect/github"
 	"github.com/mvdmanish4/pq-inventory/internal/collect/repo"
 	"github.com/mvdmanish4/pq-inventory/internal/config"
+	"github.com/mvdmanish4/pq-inventory/internal/dashboard"
 	"github.com/mvdmanish4/pq-inventory/internal/fix"
 	"github.com/mvdmanish4/pq-inventory/internal/policy"
 	"github.com/mvdmanish4/pq-inventory/internal/report"
@@ -109,7 +110,7 @@ func parseScan(args []string, stderr io.Writer) (*scanOpts, error) {
 	gcp := fs.String("gcp", "", "GCP project ID")
 	profile := fs.String("profile", "", "policy profile name or YAML path (default interim-2026-12)")
 	out := fs.String("out", "", "output directory (default pq-report)")
-	formats := fs.String("format", "", "comma-separated formats: md,json,sarif,cbom (default md,json)")
+	formats := fs.String("format", "", "comma-separated formats: md,json,sarif,cbom,html (default md,json)")
 	failOn := fs.String("fail-on", "", "exit 3 if a finding at or above this severity (low, medium, high, critical) is not in the baseline")
 	baseline := fs.String("baseline", "", "previous inventory.json whose findings do not fail the gate")
 	noSSH := fs.Bool("no-ssh", false, "do not probe SSH on port 22 of bare hostnames")
@@ -270,6 +271,10 @@ func cmdScan(args []string, stdout, stderr io.Writer) int {
 			name, write = "results.sarif", report.WriteSARIF
 		case "cbom", "cyclonedx":
 			name, write = "cbom.cdx.json", report.WriteCBOM
+		case "html":
+			name, write = "report.html", func(w io.Writer, r *report.Report) error {
+				return dashboard.WriteHTML(w, r, dashboard.Options{Version: version})
+			}
 		default:
 			fmt.Fprintf(stderr, "warning: format %q is not available in this build; skipped\n", f)
 			continue

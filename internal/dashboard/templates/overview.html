@@ -1,0 +1,45 @@
+{{define "content"}}{{with .D}}
+{{if .Empty}}
+{{template "header" dict "Label" "Overview" "Title" "No inventory yet" "Sub" "Connect a source or import a file. The first run fills this page with a ranked list of where public-key cryptography is used and what to fix first."}}
+<div class="empty"><div class="empty-title">Nothing has run yet</div>Add a connection, then choose Scan now.<div class="mt-4"><a class="btn btn-primary" href="/connections">Open connections</a></div></div>
+{{else}}
+{{template "header" dict "Label" "Overview" "Title" "What to fix first" "Sub" .Verdict}}
+{{template "tiles" dict "Tiers" .Tiers "Factors" .Factors}}
+
+{{template "section" dict "N" "01" "T" "Fix first" "More" (and .FixMore (printf "%d more" .FixMore)) "MoreURL" "/findings?tier=1"}}
+{{if .Fix}}<div class="rows">{{range .Fix}}{{template "frow" dict "F" . "Href" .URL}}{{end}}</div>
+<p class="muted small mt-2">Tier 1: not approved under the {{.Profile.Name}} profile and at least one of the advisory's priority factors applies. Each chip names the factor and where it came from; dashed chips are inferred.</p>
+{{else}}<div class="empty"><div class="empty-title">Nothing in tier 1</div>No finding is both not approved and flagged by a priority factor.</div>{{end}}
+
+{{template "section" dict "N" "02" "T" "Then" "More" (and .ThenMore (printf "%d more" .ThenMore)) "MoreURL" "/findings?tier=2"}}
+{{if .Then}}<div class="rows">{{range .Then}}{{template "frow" dict "F" . "Href" .URL}}{{end}}</div>
+{{else}}<div class="empty"><div class="empty-title">Nothing in tier 2</div>No finding is not approved without a priority factor.</div>{{end}}
+
+{{template "section" dict "N" "03" "T" "By system type"}}
+{{template "systems" dict "Systems" .Systems}}
+<p class="muted small mt-2">System types follow the list in NSA PP-26-4956 p.1. "None found" means no connected source reported one, not that none exist.{{if .Other}} {{.Other}} more {{plural .Other "finding is" "findings are"}} of <a class="link" href="/findings?system=other">another type</a>.{{end}}</p>
+
+<div class="grid-2">
+<div>
+{{template "section" dict "N" "04" "T" "Trend"}}
+<div class="card"><div class="card-body">
+{{if .Spark.OK}}
+  <div class="flex between items-center wrap gap-2"><div><span class="cell-value sm">{{.Spark.First}} → {{.Spark.Last}}</span> <span class="muted">not approved</span></div><div class="flex gap-3"><span class="key"><i></i>not approved</span><span class="key"><i class="k-flag"></i>tier 1 ({{.Spark.FlagLast}})</span></div></div>
+  <svg class="spark mt-3" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="Not approved findings went from {{.Spark.First}} to {{.Spark.Last}} over {{.Spark.Runs}} runs"><line class="sp-base" x1="0" y1="59.5" x2="300" y2="59.5"/><polyline class="sp-flag" points="{{.Spark.Flag}}"/><polyline class="sp-line" points="{{.Spark.Line}}"/></svg>
+  <div class="flex between muted small mt-1"><span>{{.Spark.From}}</span><span>{{.Spark.Runs}} runs</span><span>{{.Spark.To}}</span></div>
+{{else}}<p class="muted">The trend appears after the second run.</p>{{end}}
+</div></div>
+</div>
+<div>
+{{template "section" dict "N" "05" "T" "Last run per connection" "More" "Manage" "MoreURL" "/connections"}}
+{{if .Conns}}<div class="rows">{{range .Conns}}<a class="row row-wide" href="/connections#conn-{{.ID}}">
+  <div>{{template "state" dict "Kind" .State "Text" .StateText}}</div>
+  <div><div class="row-title">{{.Name}}</div><div class="row-meta">{{.Kind}} · {{if .LastRun}}{{.LastRun}}{{else}}not run yet{{end}} · {{.Assets}} {{plural .Assets "asset" "assets"}}</div></div>
+  <div class="row-end"><span aria-hidden="true">→</span></div>
+</a>{{end}}</div>{{else}}<div class="empty">No connections yet. <a class="link" href="/connections">Add one</a>.</div>{{end}}
+</div>
+</div>
+
+<p class="foot-note">Generated {{.Generated}} with profile <span class="mono">{{.Profile.Name}}</span> v{{.Profile.Version}}{{if .NotesCount}} · {{.NotesCount}} {{plural .NotesCount "probe note" "probe notes"}}{{end}}. {{.Applic}}</p>
+{{end}}
+{{end}}{{end}}

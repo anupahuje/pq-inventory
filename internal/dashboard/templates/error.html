@@ -1,0 +1,4 @@
+{{define "content"}}
+{{template "header" dict "Label" (printf "Error %v" .D.Status) "Title" .D.Title "Sub" .D.Detail}}
+<a class="btn" href="/">Back to the overview</a>
+{{end}}
