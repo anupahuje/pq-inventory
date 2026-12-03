@@ -70,14 +70,23 @@ pq-inventory doctor     # which collectors have the credentials they need
 | Collector | Status | Finds |
 |---|---|---|
 | `external` | Available | Every TLS key-exchange group a server accepts, whether it supports X25519MLKEM768 but negotiates classical, TLS version, certificate chain and root keys, SSH host keys and KEX, OIDC/JWKS signing keys |
-| `repo`, `github`, `gcp` | In development | Code, deploy and signing keys, cloud KMS, SSL policies, service account keys |
+| `repo` | Available | RSA/ECC/EdDSA/DH use in Go, Python and JavaScript/TypeScript; JWT algorithms; TLS curve and version settings; committed keys and certificates (PEM, SSH, JWK); old `go` directives. Dependency and build folders are skipped by default |
+| `github` | Available | Deploy keys by algorithm, members' SSH and GPG signing keys, signing steps in workflows (cosign, GPG, notation, signtool and others) |
+| `gcp` | Available | Cloud KMS key algorithms, load balancer SSL policies, user-managed service account keys, Compute and Certificate Manager certificates |
+
+### Credentials
+
+`external` and `repo` need none. `doctor --github ORG --gcp PROJECT` checks the rest without scanning.
+
+- **GitHub:** `GITHUB_TOKEN`, `GH_TOKEN` or an existing `gh auth login`. Classic token scopes `repo` and `read:org`; fine-grained token: Administration, Contents and Metadata (read) on repositories, Members (read) on the organization. Reading deploy keys needs admin on each repository.
+- **GCP:** Application Default Credentials (`gcloud auth application-default login`) or, failing that, an existing `gcloud auth login`. Read-only roles: `roles/cloudkms.viewer`, `roles/compute.viewer`, `roles/iam.securityReviewer`, `roles/certificatemanager.viewer`.
 
 ## Safety
 
 - Only scan systems you own or are authorized to test.
-- Read-only: single TLS handshakes, an SSH key exchange that stops before authentication, and HTTP GETs of public discovery documents.
+- Read-only: single TLS handshakes, an SSH key exchange that stops before authentication, HTTP GETs of public discovery documents, GET requests to the GitHub and Google Cloud APIs (plus Google's `testIamPermissions`, which changes nothing in `doctor`), and reading local files.
 - No telemetry. Nothing leaves your machine except the probes to the targets you name.
-- Private key material is never written to any output. Keys are reported by algorithm, size and public fingerprint (tested in `internal/report/nosecrets_test.go`).
+- Private key material is never written to any output. Keys are reported by algorithm, size and public fingerprint (tested in `internal/report/nosecrets_test.go` and `internal/collect/repo/repo_test.go`). A private key committed to a repository is reported as a finding by its public fingerprint.
 
 ## Docs
 

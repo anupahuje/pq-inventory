@@ -108,24 +108,24 @@ Profiles are data files, versioned, with a source citation per rule.
 
 | # | Requirement | Status |
 |---|---|---|
-| 1 | Domains-only scan runs with no credentials and finishes in under 60 seconds for 10 domains | In progress: works end to end on local test servers; timing for 10 real domains not yet measured |
+| 1 | Domains-only scan runs with no credentials and finishes in under 60 seconds for 10 domains | Done, with a limit: one real domain finishes in 8 to 35 seconds (the SSH probe's timeout dominates), and probes run 8 at a time, so 10 domains is about 40 seconds. Not measured on 10 real domains, since we only scan domains we own |
 | 2 | `external` detects whether a server supports X25519MLKEM768, including when it supports it but negotiates classical | Done: per-group probes; tested with live local servers and a synthetic classical-preferring server |
 | 3 | `external` reports certificate chain key and signature algorithms, including the root | Done: root comes from the local trust store when the server does not send it |
 | 4 | `external` reports SSH host key types and KEX algorithms | Done: tested against a local SSH server; stops before authentication |
 | 5 | `external` reports JWKS key types and algorithms from OIDC discovery | Done: falls back to /.well-known/jwks.json |
-| 6 | `repo` finds crypto usage in Python, JavaScript/TypeScript, and Go | Not started |
-| 7 | `github` lists deploy keys by algorithm | Not started |
-| 8 | `gcp` lists KMS key algorithms, SSL policies, and user-managed service account keys | Not started |
+| 6 | `repo` finds crypto usage in Python, JavaScript/TypeScript, and Go | Done: Go, Python, JavaScript/TypeScript code rules, key material (PEM, SSH, JWK), go.mod; tested on fixtures and on a real multi-repo project |
+| 7 | `github` lists deploy keys by algorithm | Done: deploy keys by algorithm, plus member SSH/GPG signing keys and workflow signing steps; tested against a fake API and a real org |
+| 8 | `gcp` lists KMS key algorithms, SSL policies, and user-managed service account keys | Done: KMS keys, SSL policies, user-managed service account keys, Compute and Certificate Manager certificates; tested against a fake API and a real project |
 | 9 | Three policy profiles ship, each rule with a citation | Done: profiles load and validate in tests; rules without a source or basis are rejected |
 | 10 | Every finding has a status, a priority, and a fix | Done for `external` findings; generic recipes cover the rest (tested end to end) |
-| 11 | Markdown, JSON, CBOM, and SARIF outputs validate against their schemas | Not started |
-| 12 | CI gate fails on new findings above a chosen severity | Done: `--fail-on` with `--baseline` (tested); GitHub Action not yet |
-| 13 | No private key bytes or secrets appear in any output (tested) | Done for Markdown and JSON (`internal/report/nosecrets_test.go`); SARIF and CBOM to be added to the same test |
-| 14 | Unit tests for the policy engine and each collector's parser | In progress: policy, normalization, recipes, config and `external` tested |
-| 15 | Run against a real test project (domains, repos, GCP) and review results for false positives | Not started |
-| 16 | README quick start works on a clean machine | In progress: clean clone builds, installs and passes tests; release binaries pending |
+| 11 | Markdown, JSON, CBOM, and SARIF outputs validate against their schemas | Done: SARIF 2.1.0 and CycloneDX 1.6 CBOM validate against their published schemas in tests. JSON is our own format and is round-trip tested; Markdown has no schema |
+| 12 | CI gate fails on new findings above a chosen severity | Done: `--fail-on` with `--baseline` (tested) and the composite GitHub Action (`action.yml`) |
+| 13 | No private key bytes or secrets appear in any output (tested) | Done: Markdown, JSON, SARIF and CBOM all covered by `internal/report/nosecrets_test.go`; the repo collector has its own test with real private keys |
+| 14 | Unit tests for the policy engine and each collector's parser | Done: policy, normalization, recipes, config, reports and all four collectors |
+| 15 | Run against a real test project (domains, repos, GCP) and review results for false positives | Done: domains, 19 GitHub repos, 5 cloned repos and a GCP project. No false inventory entries; three fixes changed after review (fallback-group ranking, Google service-account JWT advice, test-harness paths) |
+| 16 | README quick start works on a clean machine | Done: clean clone builds, installs with `go install` and passes tests; release binaries come from the v0.1.0 tag |
 | 17 | `external` lists every accepted TLS key-exchange group and flags TLS below 1.3 | Done |
-| 18 | `doctor` reports missing permissions for GitHub and GCP without scanning | In progress: checks credentials exist; per-permission checks come with the collectors |
+| 18 | `doctor` reports missing permissions for GitHub and GCP without scanning | Done: calls each collector's read-only Check (token scopes, org visibility, deploy-key access, rate limit; GCP permissions via testIamPermissions) |
 | 19 | `init` writes a config file that `scan` reads | Done (tested) |
 | 20 | Markdown report has the advisory-action grouping and the mitigation-plan table | Done |
 

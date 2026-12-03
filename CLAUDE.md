@@ -10,15 +10,15 @@ Open-source, self-hosted inventory of public-key cryptography (RSA, elliptic cur
 ## Current state (2026-12-03)
 
 - Public repo `mvdmanish4/pq-inventory` on `main`. Go, Apache-2.0, name confirmed.
-- Done: `internal/asset`, policy engine, three profiles (updated for NSA PP-26-4956).
-- In progress: `external` collector, then reporters and CLI (`scan`, `doctor`, `init`).
+- Done: asset model, policy engine, three profiles (NSA PP-26-4956), collectors `external`, `repo`, `github`, `gcp`, reports (Markdown, JSON, SARIF, CBOM), CLI (`scan`, `doctor`, `init`, `profiles`), baseline gate, GitHub Action, release workflow.
+- v0.1.0 is the first tagged release.
 - See docs/SCOPE.md section 6 for the acceptance checklist and its status.
 
 ## Next steps
 
-1. Finish `external`, reporters, CLI. Then a domains-only test scan on a domain Manish names.
-2. `repo`, `github`, `gcp` collectors; CBOM, SARIF, `--fail-on` with baseline, GitHub Action, fix recipes, release binaries.
-3. Run against Manish's test project and review for false positives. Keep target names and reports out of git.
+1. v0.2 candidates (docs/SCOPE.md out-of-scope list): IPsec/Wi-Fi, live detection, AWS/Azure collectors, more languages.
+2. Repo collector gaps listed in its package doc: JWT algorithm lists, calls whose key size is more than 4 lines away.
+3. Keep target names and reports out of git.
 
 ## Rules
 
