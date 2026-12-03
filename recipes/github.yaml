@@ -1,7 +1,11 @@
 # Fix recipes for findings from the github collector.
 # The first matching recipe wins (files load alphabetically, generic.yaml last).
 # Placeholders: {location} {algorithm} and any asset attribute, e.g. {repo}
-# {title} {last_used} {tool} {user}.
+# {title} {last_used} {tool} {user} {release} {example_file}.
+#
+# Code and dependency findings that the GitHub connector reads from a
+# repository archive keep source "repo" (or the package scanner's source) and
+# get their recipes from repo.yaml; their location is "<owner>/<repo>/<path>:<line>".
 # action: tls-config | certificates-pki | upgrade | cannot-fix-yet | none
 #
 # GitHub facts these recipes rely on (checked December 2026):
@@ -11,6 +15,99 @@
 #   (not every region). Key exchange is not the key type: the deploy key
 #   itself stays classical.
 recipes:
+  # Members' SSH authentication keys (GET /users/{username}/keys). These are
+  # personal account keys: the member replaces them, not an administrator.
+  - id: github-user-ssh-key-replace
+    match: {source: [github], attr: {purpose: user-ssh-key}, status: [at-risk, legacy, unknown]}
+    action: certificates-pki
+    title: Ask {user} to replace their {algorithm} SSH key on GitHub
+    steps:
+      - "The SSH key at {location} is {algorithm}. It is a personal key of the organization member {user}: it authenticates every git operation they run over SSH, in this organization and elsewhere. Only the member can replace it."
+      - "GitHub accepts Ed25519, ECDSA and RSA SSH keys and has no post-quantum SSH key type yet, so a new SSH key is a classical stopgap: ssh-keygen -t ecdsa -b 384 (ecdsa-sha2-nistp384), or RSA with 3072 bits or more. Add it under Settings, SSH and GPG keys, then delete the old key."
+      - "Alternative that removes the key: use HTTPS remotes with a credential manager or the GitHub CLI. HTTPS runs over TLS, where GitHub can turn on post-quantum key exchange without new keys from the member."
+      - "If the organization uses SAML single sign-on, the member authorizes the new key for the organization after adding it."
+      - "Record remaining classical SSH keys in the mitigation plan until GitHub supports post-quantum SSH keys."
+    references:
+      - https://docs.github.com/en/rest/users/keys#list-public-keys-for-a-user
+      - https://docs.github.com/en/authentication/connecting-to-github-with-ssh/generating-a-new-ssh-key-and-adding-it-to-the-ssh-agent
+      - https://docs.github.com/en/authentication/connecting-to-github-with-ssh/about-ssh
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
+  - id: github-user-ssh-key-stopgap
+    match: {source: [github], attr: {purpose: user-ssh-key}, status: [stopgap]}
+    action: cannot-fix-yet
+    title: Keep the {algorithm} SSH key of {user} for now; GitHub has no post-quantum SSH keys yet
+    steps:
+      - "{algorithm} is among the strongest classical SSH key types GitHub accepts. There is no post-quantum SSH key type to move to yet."
+      - "Record the key in the mitigation plan and revisit when GitHub announces post-quantum SSH keys."
+    references:
+      - https://docs.github.com/en/authentication/connecting-to-github-with-ssh/about-ssh
+
+  # Signature files on releases. Only file names are read (GET
+  # /repos/{owner}/{repo}/releases): the algorithm is the signing tool's fixed
+  # or default one, and attribute algorithm_basis says which.
+  - id: github-release-sigstore
+    match: {source: [github], attr: {purpose: release-signing, signature_format: [sigstore-bundle, cosign-bundle, cosign-certificate, in-toto-provenance]}, status: [at-risk, legacy, unknown, stopgap]}
+    action: cannot-fix-yet
+    title: Releases of {repo} are signed through Sigstore, which issues {algorithm} certificates
+    steps:
+      - "Release {release} of {repo} carries Sigstore signature files (for example {example_file}). Keyless signing gets a short-lived certificate from Sigstore's Fulcio CA; the key algorithm is ECDSA P-256 by default and is chosen by the Sigstore client and service, not by your release job. The algorithm here is that default, not read from the file."
+      - "To confirm it, verify one artifact (cosign verify-blob with the bundle) and inspect the certificate in the bundle."
+      - "Keep signing: short-lived keys and the transparency log limit what a future break exposes. Track the Sigstore post-quantum roadmap and record this dependency in the mitigation plan."
+    references:
+      - https://docs.sigstore.dev/cosign/signing/signing_with_blobs/
+      - https://docs.sigstore.dev/about/bundle/
+      - https://slsa.dev/spec/v1.0/provenance
+      - https://docs.github.com/en/rest/releases/releases#list-releases
+
+  - id: github-release-cosign-key
+    match: {source: [github], attr: {purpose: release-signing, signature_format: [cosign-key]}, status: [at-risk, legacy, unknown]}
+    action: certificates-pki
+    title: Check the cosign key that signs releases of {repo} and move it to P-384
+    steps:
+      - "Release {release} of {repo} has detached signatures (for example {example_file}) next to cosign.pub. cosign generate-key-pair creates ECDSA P-256 keys, so the key is assumed to be {algorithm}; confirm with: openssl pkey -pubin -in cosign.pub -text -noout."
+      - "Create the next signing key as EC P-384 in a KMS (EC_SIGN_P384_SHA384 in Cloud KMS, ECC_NIST_P384 in AWS KMS), point cosign --key at it, and publish the new public key with the next release."
+      - "Keep the old public key available so existing releases still verify. Plan ML-DSA signing once cosign, your KMS and your users' verifiers support it."
+    references:
+      - https://github.com/sigstore/cosign/blob/main/doc/cosign_generate-key-pair.md
+      - https://docs.sigstore.dev/cosign/signing/signing_with_blobs/
+
+  - id: github-release-minisign
+    match: {source: [github], attr: {purpose: release-signing, signature_format: [minisign]}}
+    action: cannot-fix-yet
+    title: Releases of {repo} are signed with minisign, which only supports Ed25519
+    steps:
+      - "Release {release} of {repo} carries minisign signatures (for example {example_file}). minisign always signs with Ed25519; there is no other algorithm to choose."
+      - "Keep it for now and record it in the mitigation plan. For a CNSA 1.0 stopgap, publish a second signature over the same artifacts from a P-384 or RSA-3072+ key (GPG, or cosign with a P-384 KMS key)."
+    references:
+      - https://jedisct1.github.io/minisign/
+
+  - id: github-release-openpgp
+    match: {source: [github], attr: {purpose: release-signing, signature_format: [openpgp]}}
+    action: certificates-pki
+    title: Find the OpenPGP key that signs releases of {repo} and check its algorithm
+    steps:
+      - "Release {release} of {repo} carries OpenPGP signatures (for example {example_file}). pq-inventory reads file names only, so the key algorithm is not known yet."
+      - "Download one signature and run: gpg --list-packets <file>.asc. The line 'pubkey algo' names the algorithm (1 = RSA, 19 = ECDSA, 22 or 27 = Ed25519) and 'keyid' the signing key; gpg --list-keys --with-subkey-fingerprints <keyid> shows its size or curve."
+      - "If it is below RSA-3072 or is not P-384: add a signing subkey with gpg --quick-add-key <fingerprint> rsa3072 sign (or nistp384 sign), sign the next release with it, and publish the updated public key where users already fetch it."
+      - "Keep the old public key available so existing releases still verify. Plan post-quantum OpenPGP keys once the PQC extension to OpenPGP is published and supported by GnuPG."
+    references:
+      - https://www.gnupg.org/documentation/manuals/gnupg/Operational-GPG-Commands.html
+      - https://www.rfc-editor.org/rfc/rfc9580.html#name-public-key-algorithms
+      - https://datatracker.ietf.org/doc/draft-ietf-openpgp-pqc/
+
+  - id: github-release-detached-signature
+    match: {source: [github], attr: {purpose: release-signing, signature_format: [detached-signature]}}
+    action: certificates-pki
+    title: Find out what signs the .sig files on releases of {repo}
+    steps:
+      - "Release {release} of {repo} carries detached signature files (for example {example_file}). The file name does not say which tool or key produced them, and pq-inventory does not download release assets."
+      - "Find the signing step in the release job (cosign sign-blob, gpg --detach-sign, openssl dgst -sign, signify) and the key it uses, then check that key's algorithm and size."
+      - "Move a key below RSA-3072 or on a curve other than P-384 to RSA-3072+ or ECDSA P-384 at the next release, publish the new public key, and keep the old one for existing releases."
+    references:
+      - https://docs.github.com/en/rest/releases/releases#list-releases
+      - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+
   - id: github-deploy-key-replace
     match: {source: [github], attr: {purpose: deploy-key}, status: [at-risk, legacy, unknown]}
     action: certificates-pki

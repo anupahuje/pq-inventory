@@ -3,6 +3,11 @@
 # findings. The first matching recipe wins; generic.yaml is loaded last.
 # Placeholders: {location} {algorithm} and any attribute key, e.g. {file_path}
 # {go_version} {jwt_alg} {key_format}.
+#
+# The GitHub connector runs the same scanner on each repository's
+# default-branch archive. Those findings also have source "repo"; their
+# location is "<owner>/<repo>/<path>:<line>" and they carry the attributes
+# {repo} and, when known, {repo_visibility} (public, private, internal).
 # action: tls-config | certificates-pki | upgrade | cannot-fix-yet | none
 #
 # Findings with status legacy (already disallowed classically, e.g. RSA-1024)

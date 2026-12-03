@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"golang.org/x/crypto/ssh"
 
@@ -621,5 +622,89 @@ const res = await fetch("https://oauth2.googleapis.com/token", { method: "POST" 
 	}
 	if !found {
 		t.Fatal("RS256 assertion not reported")
+	}
+}
+
+// ScanFS on an in-memory tree: locations carry the repository prefix, paths
+// stay repository-relative, and the attribute repo is set.
+func TestScanFS(t *testing.T) {
+	tree := fstest.MapFS{
+		"go.mod":                 {Data: []byte("module example.com/app\n\ngo 1.22\n")},
+		"cmd/server/main.go":     {Data: []byte("package main\n\nimport \"crypto/rsa\"\n\nvar _, _ = rsa.GenerateKey(nil, 2048)\n")},
+		"node_modules/x/main.go": {Data: []byte("package x\n\nimport \"crypto/rsa\"\n\nvar _, _ = rsa.GenerateKey(nil, 1024)\n")},
+		"package.json":           {Data: []byte(`{"engines":{"node":">=18"}}`)},
+		"big.txt":                {Data: []byte(strings.Repeat("a", MaxFileSize+1))},
+	}
+	as, notes, err := ScanFS(context.Background(), tree, "/example-org/app/", Options{Exclude: DefaultExcludes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := at(as, "example-org/app/cmd/server/main.go:5", "RSA-2048")
+	if a == nil {
+		t.Fatalf("missing prefixed asset; got %+v", as)
+	}
+	if a.Path != "cmd/server/main.go" || a.Line != 5 || a.Attributes["repo"] != "example-org/app" || a.Source != asset.SourceRepo ||
+		a.ID != asset.MakeID(asset.SourceRepo, a.Location, a.Usage, a.Algorithm) {
+		t.Errorf("asset: %+v", a)
+	}
+	if g := at(as, "example-org/app/go.mod:3", asset.X25519); g == nil || g.Path != "go.mod" {
+		t.Errorf("go.mod asset: %+v", g)
+	}
+	for _, x := range as {
+		if strings.Contains(x.Location, "node_modules") {
+			t.Errorf("excluded directory scanned: %s", x.Location)
+		}
+	}
+	var sawRuntime, sawLarge bool
+	for _, n := range notes {
+		if n.Target == "example-org/app/package.json" && n.Probe == "repo-runtime" {
+			sawRuntime = true
+		}
+		if n.Target == "example-org/app" && strings.Contains(n.Detail, "big.txt") {
+			sawLarge = true
+		}
+	}
+	if !sawRuntime || !sawLarge {
+		t.Errorf("notes: %+v", notes)
+	}
+}
+
+// With no prefix, ScanFS over a directory gives exactly what Scan gives.
+func TestScanFSMatchesScan(t *testing.T) {
+	want, wantNotes := scanSample(t)
+	got, gotNotes, err := ScanFS(context.Background(), os.DirFS("testdata/sample"), "", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(want) || len(got) == 0 {
+		t.Fatalf("ScanFS found %d assets, Scan %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i].ID != want[i].ID || got[i].Location != want[i].Location || got[i].Path != want[i].Path ||
+			got[i].Algorithm != want[i].Algorithm || got[i].Attributes["repo"] != "" {
+			t.Errorf("asset %d differs: %+v vs %+v", i, got[i], want[i])
+		}
+	}
+	if len(gotNotes) != len(wantNotes) {
+		t.Errorf("notes: %d vs %d", len(gotNotes), len(wantNotes))
+	}
+}
+
+func TestPathFilter(t *testing.T) {
+	skip := PathFilter(DefaultExcludes)
+	for p, want := range map[string]bool{
+		"main.go":                       false,
+		"src/vendorized/x.go":           false,
+		"node_modules/x/index.js":       true,
+		"web/node_modules/x/index.js":   true,
+		"vendor/example.com/x/x.go":     true,
+		"dist/app.js":                   true,
+		"static/app.min.js":             true,
+		".git/config":                   true,
+		".github/workflows/release.yml": false,
+	} {
+		if got := skip(p); got != want {
+			t.Errorf("skip(%q) = %v, want %v", p, got, want)
+		}
 	}
 }

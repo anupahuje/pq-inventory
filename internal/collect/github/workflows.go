@@ -59,35 +59,41 @@ func (s *scanner) workflows(ctx context.Context, r repo) error {
 			s.note("github:"+r.full()+"/"+path, "workflows", "content is not valid base64, skipped")
 			continue
 		}
-		for _, h := range detectSigning(string(data)) {
-			attrs := map[string]string{"repo": r.full(), "tool": h.tool, "purpose": "workflow-signing"}
-			if h.mode != "" {
-				attrs["mode"] = h.mode
-			}
-			if h.keyRef != "" {
-				attrs["key_ref"] = h.keyRef
-			}
-			if h.assumed {
-				attrs["algorithm_basis"] = "tool default, not observed"
-			}
-			if r.Archived {
-				attrs["archived"] = "true"
-			}
-			s.emit(asset.CryptoAsset{
-				Location:   fmt.Sprintf("github:%s/%s:%d", r.full(), path, h.line),
-				Usage:      asset.UsageCodeSigning,
-				Algorithm:  h.alg,
-				KeyBits:    h.bits,
-				Exposure:   asset.ExposureInternet,
-				Confidence: h.conf,
-				Path:       path,
-				Line:       h.line,
-				Evidence:   asset.Evidence{Observed: h.evidence},
-				Attributes: attrs,
-			})
-		}
+		s.workflowFile(r, path, string(data))
 	}
 	return nil
+}
+
+// workflowFile emits a code-signing asset per signing step in one workflow
+// file. path is repository-relative.
+func (s *scanner) workflowFile(r repo, path, src string) {
+	for _, h := range detectSigning(src) {
+		attrs := map[string]string{"repo": r.full(), "tool": h.tool, "purpose": "workflow-signing"}
+		if h.mode != "" {
+			attrs["mode"] = h.mode
+		}
+		if h.keyRef != "" {
+			attrs["key_ref"] = h.keyRef
+		}
+		if h.assumed {
+			attrs["algorithm_basis"] = "tool default, not observed"
+		}
+		if r.Archived {
+			attrs["archived"] = "true"
+		}
+		s.emit(asset.CryptoAsset{
+			Location:   fmt.Sprintf("github:%s/%s:%d", r.full(), path, h.line),
+			Usage:      asset.UsageCodeSigning,
+			Algorithm:  h.alg,
+			KeyBits:    h.bits,
+			Exposure:   asset.ExposureInternet,
+			Confidence: h.conf,
+			Path:       path,
+			Line:       h.line,
+			Evidence:   asset.Evidence{Observed: h.evidence},
+			Attributes: attrs,
+		})
+	}
 }
 
 // hit is one signing step found in a workflow file.

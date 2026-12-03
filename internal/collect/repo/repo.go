@@ -1,4 +1,5 @@
-// Package repo statically scans a local directory for public-key
+// Package repo statically scans a local directory, or a repository tree held
+// in an fs.FS (ScanFS), for public-key
 // cryptography: crypto API calls and JWT alg settings in Go, Python and
 // JavaScript/TypeScript, committed key material (PEM, OpenSSH, JWK), and
 // runtime settings in manifests (go.mod) that disable post-quantum key
@@ -45,6 +46,38 @@ var testDirs = map[string]bool{
 	"examples": true, "doc": true, "docs": true, "harness": true, "e2e": true, "mocks": true,
 }
 
+// DefaultExcludes skips dependency and build output directories. Callers
+// that have no exclude list of their own (the GitHub connector) use it.
+var DefaultExcludes = []string{"**/node_modules/**", "**/vendor/**", "**/.venv/**", "**/venv/**", "**/dist/**",
+	"**/build/**", "**/.next/**", "**/site-packages/**", "**/target/**", "**/third_party/**", "*.min.js"}
+
+// PathFilter returns a function that reports whether a slash-separated,
+// root-relative file path is excluded by patterns (the file itself or any
+// directory above it), using the same rules as Options.Exclude. Callers use
+// it to drop files before they build an fs.FS for ScanFS.
+func PathFilter(patterns []string) func(rel string) bool {
+	ex := newExcluder(patterns)
+	dirs := map[string]bool{}
+	return func(rel string) bool {
+		segs := strings.Split(rel, "/")
+		for i := 1; i < len(segs); i++ {
+			if segs[i-1] == ".git" {
+				return true
+			}
+			d := strings.Join(segs[:i], "/")
+			skip, known := dirs[d]
+			if !known {
+				skip = ex.dir(d)
+				dirs[d] = skip
+			}
+			if skip {
+				return true
+			}
+		}
+		return ex.file(rel)
+	}
+}
+
 // Scan walks root and returns the assets and notes it found. It never
 // follows symlinks and never writes to the scanned tree.
 func Scan(ctx context.Context, root string, opt Options) ([]asset.CryptoAsset, []asset.Note, error) {
@@ -59,16 +92,34 @@ func Scan(ctx context.Context, root string, opt Options) ([]asset.CryptoAsset, [
 	if !st.IsDir() {
 		return nil, nil, fmt.Errorf("repo: %s is not a directory", root)
 	}
-	s := &scanner{root: realRoot, ex: newExcluder(opt.Exclude), seen: map[string]int{}, now: time.Now().UTC()}
+	return scanFS(ctx, os.DirFS(realRoot), root, "", opt)
+}
+
+// ScanFS scans a repository tree held in fsys (for example a default-branch
+// archive read into memory) the same way Scan scans a directory. prefix
+// names the repository ("owner/repo"): each asset's Location becomes
+// "<prefix>/<path>:<line>", Path stays relative to the root of fsys, and the
+// attribute "repo" is set to prefix. Note targets get the same prefix. An
+// empty prefix gives exactly what Scan gives.
+func ScanFS(ctx context.Context, fsys fs.FS, prefix string, opt Options) ([]asset.CryptoAsset, []asset.Note, error) {
+	prefix = strings.Trim(prefix, "/")
+	label := prefix
+	if label == "" {
+		label = "."
+	}
+	return scanFS(ctx, fsys, label, prefix, opt)
+}
+
+// scanFS is the shared walk. label names the tree in summary notes.
+func scanFS(ctx context.Context, fsys fs.FS, label, prefix string, opt Options) ([]asset.CryptoAsset, []asset.Note, error) {
+	s := &scanner{prefix: prefix, ex: newExcluder(opt.Exclude), seen: map[string]int{}, now: time.Now().UTC()}
 	var tooLarge []string
 	var symlinks int
 
-	err = filepath.WalkDir(realRoot, func(p string, d fs.DirEntry, werr error) error {
+	err := fs.WalkDir(fsys, ".", func(rel string, d fs.DirEntry, werr error) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		rel, _ := filepath.Rel(realRoot, p)
-		rel = filepath.ToSlash(rel)
 		if werr != nil {
 			if rel != "." {
 				s.notes = append(s.notes, asset.Note{Target: rel, Probe: "repo", Detail: "not readable, skipped"})
@@ -105,7 +156,7 @@ func Scan(ctx context.Context, root string, opt Options) ([]asset.CryptoAsset, [
 			tooLarge = append(tooLarge, rel)
 			return nil
 		}
-		data, err := readFile(p)
+		data, err := readFile(fsys, rel)
 		if err != nil {
 			s.notes = append(s.notes, asset.Note{Target: rel, Probe: "repo", Detail: "not readable, skipped"})
 			return nil
@@ -119,16 +170,21 @@ func Scan(ctx context.Context, root string, opt Options) ([]asset.CryptoAsset, [
 	if err != nil {
 		return nil, nil, err
 	}
+	if prefix != "" {
+		for i := range s.notes {
+			s.notes[i].Target = prefix + "/" + s.notes[i].Target
+		}
+	}
 	if len(tooLarge) > 0 {
 		shown := tooLarge
 		if len(shown) > 5 {
 			shown = shown[:5]
 		}
-		s.notes = append(s.notes, asset.Note{Target: root, Probe: "repo",
+		s.notes = append(s.notes, asset.Note{Target: label, Probe: "repo",
 			Detail: fmt.Sprintf("%d file(s) larger than %d MiB skipped: %s", len(tooLarge), MaxFileSize>>20, strings.Join(shown, ", "))})
 	}
 	if symlinks > 0 {
-		s.notes = append(s.notes, asset.Note{Target: root, Probe: "repo",
+		s.notes = append(s.notes, asset.Note{Target: label, Probe: "repo",
 			Detail: fmt.Sprintf("%d symlink(s) not followed", symlinks)})
 	}
 	s.prune()
@@ -145,8 +201,8 @@ func Scan(ctx context.Context, root string, opt Options) ([]asset.CryptoAsset, [
 	return s.assets, s.notes, nil
 }
 
-func readFile(p string) ([]byte, error) {
-	f, err := os.Open(p)
+func readFile(fsys fs.FS, rel string) ([]byte, error) {
+	f, err := fsys.Open(rel)
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +219,7 @@ func isBinary(data []byte) bool {
 }
 
 type scanner struct {
-	root   string
+	prefix string // "owner/repo" for ScanFS, empty for a local directory
 	ex     *excluder
 	assets []asset.CryptoAsset
 	notes  []asset.Note
@@ -207,6 +263,10 @@ func (s *scanner) emit(a asset.CryptoAsset) {
 	a.Evidence.ObservedAt = s.now
 	if a.Attributes == nil {
 		a.Attributes = map[string]string{}
+	}
+	if s.prefix != "" {
+		a.Location = s.prefix + "/" + a.Location
+		a.Attributes["repo"] = s.prefix
 	}
 	if inTestPath(a.Path) {
 		a.Confidence = asset.ConfidenceLow

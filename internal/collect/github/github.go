@@ -1,9 +1,18 @@
 // Package github inventories public-key cryptography in a GitHub
 // organization through the REST API: repository deploy keys, members' public
-// SSH and GPG signing keys, and signing steps in workflow files.
+// SSH and GPG keys, signing steps in workflow files, signature files on
+// releases, and (in the connector) the code and dependency manifests of each
+// repository's default branch, read from its archive in memory.
 //
-// The collector is read-only. It sends only GET requests, never logs or
-// emits the token, and stops (with a note) when the rate limit runs out.
+// There are two ways in. Scan and Check take a token (the CLI's
+// `scan --github`). The connector kind "github" (connector.go) authenticates
+// as the user's own private GitHub App, created through the manifest flow
+// (manifest.go), and falls back to a fine-grained token.
+//
+// The collector is read-only. It sends only GET requests, apart from the two
+// token exchanges GitHub requires of an App (manifest conversion and
+// installation access tokens). It never logs or emits a token, private key
+// or secret, and stops (with a note) when the rate limit runs out.
 package github
 
 import (
@@ -41,6 +50,14 @@ type Options struct {
 	BaseURL  string // default https://api.github.com; overridable for tests or GitHub Enterprise Server
 	MaxRepos int    // default 200
 	HTTP     *http.Client
+	// Deep also reads each repository's releases (signature files), its
+	// default-branch archive (code and dependency manifests, scanned in
+	// memory) and members' SSH authentication keys. The connector sets it;
+	// the v0.1 CLI path leaves it off.
+	Deep bool
+	// Exclude holds glob patterns for the code scan (see repo.Options).
+	// Empty means repo.DefaultExcludes.
+	Exclude []string
 }
 
 // TokenFromEnv finds a token without printing it: GITHUB_TOKEN, then
@@ -70,6 +87,7 @@ func TokenFromEnv(ctx context.Context) (token, source string) {
 
 // apiError is a non-2xx response. It never contains the token.
 type apiError struct {
+	Method      string // empty means GET
 	Status      int
 	Path        string
 	RateLimited bool
@@ -77,6 +95,9 @@ type apiError struct {
 }
 
 func (e *apiError) Error() string {
+	if e.Method != "" && e.Method != http.MethodGet {
+		return fmt.Sprintf("%s %s: HTTP %d", e.Method, e.Path, e.Status)
+	}
 	if e.RateLimited {
 		if !e.Reset.IsZero() {
 			return fmt.Sprintf("GitHub API rate limit reached (GET %s); resets at %s", e.Path, e.Reset.UTC().Format(time.RFC3339))
@@ -103,6 +124,11 @@ type client struct {
 	base  *url.URL
 	token string
 	http  *http.Client
+	// auth, when set, supplies the bearer value for each request instead of
+	// token (a GitHub App: an installation token that is renewed, or the App
+	// JWT). known lists every value auth has handed out, for redaction.
+	auth  func(ctx context.Context) (string, error)
+	known func() []string
 }
 
 func newClient(opt Options) (*client, error) {
@@ -124,10 +150,17 @@ func newClient(opt Options) (*client, error) {
 // redact removes the token from a string, in case any library error ever
 // echoes it.
 func (c *client) redact(s string) string {
-	if c.token == "" {
-		return s
+	if c.token != "" {
+		s = strings.ReplaceAll(s, c.token, "[redacted]")
 	}
-	return strings.ReplaceAll(s, c.token, "[redacted]")
+	if c.known != nil {
+		for _, v := range c.known() {
+			if v != "" {
+				s = strings.ReplaceAll(s, v, "[redacted]")
+			}
+		}
+	}
+	return s
 }
 
 func (c *client) cleanErr(err error) error {
@@ -147,20 +180,65 @@ func (c *client) sameOrigin(u *url.URL) bool {
 	return u.Scheme == c.base.Scheme && u.Host == c.base.Host && strings.HasPrefix(u.Path, c.base.Path)
 }
 
-// do performs one GET. path is relative to the base ("/orgs/x/repos").
+// do performs one GET. full must be under the API base.
 func (c *client) do(ctx context.Context, full *url.URL, v any) (http.Header, error) {
+	return c.send(ctx, http.MethodGet, full, v)
+}
+
+// bearer returns the credential for one request.
+func (c *client) bearer(ctx context.Context) (string, error) {
+	if c.auth != nil {
+		return c.auth(ctx)
+	}
+	return c.token, nil
+}
+
+// newRequest builds an authenticated request to the API. It refuses any URL
+// outside the API base, so a credential never goes to another host.
+func (c *client) newRequest(ctx context.Context, method string, full *url.URL) (*http.Request, error) {
 	if !c.sameOrigin(full) {
 		return nil, fmt.Errorf("refusing to request %s://%s: not the configured GitHub API", full.Scheme, full.Host)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, full.String(), nil)
+	tok, err := c.bearer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, method, full.String(), nil)
 	if err != nil {
 		return nil, c.cleanErr(err)
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	req.Header.Set("User-Agent", "pq-inventory")
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+	return req, nil
+}
+
+// errorFor turns a non-2xx response into an apiError. The body is never
+// read into it.
+func (c *client) errorFor(resp *http.Response, full *url.URL) *apiError {
+	ae := &apiError{Status: resp.StatusCode, Path: strings.TrimPrefix(full.Path, c.base.Path)}
+	if resp.StatusCode == http.StatusTooManyRequests ||
+		(resp.StatusCode == http.StatusForbidden && (resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "")) {
+		ae.RateLimited = true
+		if n, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil && n > 0 {
+			ae.Reset = time.Unix(n, 0)
+		}
+	}
+	return ae
+}
+
+// send performs one request. The only method other than GET that callers
+// use is the POST that exchanges the App JWT for an installation token.
+func (c *client) send(ctx context.Context, method string, full *url.URL, v any) (http.Header, error) {
+	if method != http.MethodGet && !(method == http.MethodPost && strings.HasSuffix(full.Path, "/access_tokens")) {
+		return nil, fmt.Errorf("refusing %s %s: the collector is read-only", method, full.Path)
+	}
+	req, err := c.newRequest(ctx, method, full)
+	if err != nil {
+		return nil, err
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -173,19 +251,14 @@ func (c *client) do(ctx context.Context, full *url.URL, v any) (http.Header, err
 	}
 	relPath := strings.TrimPrefix(full.Path, c.base.Path)
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		ae := &apiError{Status: resp.StatusCode, Path: relPath}
-		if resp.StatusCode == http.StatusTooManyRequests ||
-			(resp.StatusCode == http.StatusForbidden && (resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "")) {
-			ae.RateLimited = true
-			if n, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil && n > 0 {
-				ae.Reset = time.Unix(n, 0)
-			}
-		}
+		ae := c.errorFor(resp, full)
+		ae.Method = method
 		return resp.Header, ae
 	}
 	if v != nil {
 		if err := json.Unmarshal(body, v); err != nil {
-			return resp.Header, fmt.Errorf("GET %s: decode response: %w", relPath, err)
+			// The decode error is not wrapped: it can quote response bytes.
+			return resp.Header, fmt.Errorf("%s %s: response is not the expected JSON", method, relPath)
 		}
 	}
 	return resp.Header, nil
@@ -210,13 +283,19 @@ func (c *client) get(ctx context.Context, path string, v any) (http.Header, erro
 // paginate GETs path with per_page=100 and follows rel="next" links. each
 // receives one page; returning false stops.
 func paginate[T any](ctx context.Context, c *client, path string, each func([]T) bool) error {
+	return paginateAs(ctx, c, path, func(page *[]T) bool { return each(*page) })
+}
+
+// paginateAs is paginate for endpoints whose page is an object wrapping the
+// list ({"total_count": 1, "repositories": [...]}).
+func paginateAs[P any](ctx context.Context, c *client, path string, each func(*P) bool) error {
 	next := c.url(path, url.Values{"per_page": {strconv.Itoa(perPage)}})
 	for next != nil {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		var page []T
-		h, err := c.do(ctx, next, &page)
+		page := new(P)
+		h, err := c.do(ctx, next, page)
 		if err != nil {
 			return err
 		}
@@ -271,14 +350,17 @@ func escPath(p string) string {
 }
 
 type repo struct {
-	Name       string   `json:"name"`
-	FullName   string   `json:"full_name"`
-	Archived   bool     `json:"archived"`
-	Fork       bool     `json:"fork"`
-	Private    bool     `json:"private"`
-	Visibility string   `json:"visibility"`
-	Topics     []string `json:"topics"`
-	Owner      struct {
+	Name          string   `json:"name"`
+	FullName      string   `json:"full_name"`
+	Archived      bool     `json:"archived"`
+	Disabled      bool     `json:"disabled"`
+	Fork          bool     `json:"fork"`
+	Private       bool     `json:"private"`
+	Visibility    string   `json:"visibility"`
+	DefaultBranch string   `json:"default_branch"`
+	Size          *int64   `json:"size"` // kilobytes; 0 means an empty repository
+	Topics        []string `json:"topics"`
+	Owner         struct {
 		Login string `json:"login"`
 	} `json:"owner"`
 }
@@ -302,8 +384,11 @@ func (r repo) full() string {
 
 // scanner carries state for one Scan.
 type scanner struct {
-	c      *client
-	org    string
+	c       *client
+	org     string
+	deep    bool
+	exclude []string
+
 	assets []asset.CryptoAsset
 	notes  []asset.Note
 	seen   map[string]bool
@@ -322,10 +407,17 @@ func (s *scanner) emit(a asset.CryptoAsset) {
 	if login, ok := strings.CutPrefix(a.Location, "github:user/"); ok && a.Owner == "" {
 		a.Owner = "@" + strings.SplitN(login, "/", 2)[0]
 	}
+	a.Evidence.ObservedAt = s.now
+	s.add(a)
+}
+
+// add tags an asset from its repository's topics, fills its ID and records
+// it once. Assets from the code and package scanners come here directly, so
+// they keep their own Source.
+func (s *scanner) add(a asset.CryptoAsset) {
 	for _, t := range TopicTags(s.topics[a.Attributes["repo"]]) {
 		a.AddTag(t, "repository topic")
 	}
-	a.Evidence.ObservedAt = s.now
 	a.Finalize()
 	if s.seen[a.ID] {
 		return
@@ -355,17 +447,30 @@ func Scan(ctx context.Context, opt Options) ([]asset.CryptoAsset, []asset.Note, 
 	if err != nil {
 		return nil, nil, err
 	}
+	return scanWith(ctx, c, org, opt, func(ctx context.Context, max int) ([]repo, bool, error) {
+		return listRepos(ctx, c, org, max)
+	})
+}
+
+// scanWith runs a scan with a ready client. list returns the repositories
+// in scope: the organization's (token) or the installation's (GitHub App).
+func scanWith(ctx context.Context, c *client, org string, opt Options,
+	list func(ctx context.Context, max int) ([]repo, bool, error)) ([]asset.CryptoAsset, []asset.Note, error) {
 	maxRepos := opt.MaxRepos
 	if maxRepos <= 0 {
 		maxRepos = defaultMaxRepos
 	}
-	s := &scanner{c: c, org: org, seen: map[string]bool{}, now: time.Now().UTC(), topics: map[string][]string{}}
+	s := &scanner{c: c, org: org, deep: opt.Deep, exclude: opt.Exclude,
+		seen: map[string]bool{}, now: time.Now().UTC(), topics: map[string][]string{}}
 
-	repos, truncated, err := listRepos(ctx, c, org, maxRepos)
+	repos, truncated, err := list(ctx, maxRepos)
 	if err != nil {
 		if isRateLimited(err) {
 			s.note(s.target(), "rate-limit", err.Error()+"; nothing scanned")
 			return nil, s.notes, nil
+		}
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, s.notes, err
 		}
 		switch statusOf(err) {
 		case http.StatusNotFound:
@@ -389,7 +494,11 @@ func Scan(ctx context.Context, opt Options) ([]asset.CryptoAsset, []asset.Note, 
 		return s.assets, s.finish(err), nil
 	}
 	if len(s.assets) == 0 {
-		s.note(s.target(), "summary", fmt.Sprintf("scanned %d repositories and the organization's members: no deploy keys, member signing keys or workflow signing steps found", len(repos)))
+		what := "no deploy keys, member signing keys or workflow signing steps found"
+		if s.deep {
+			what = "no deploy keys, member keys, signing steps, release signatures or cryptography in code found"
+		}
+		s.note(s.target(), "summary", fmt.Sprintf("scanned %d repositories and the organization's members: %s", len(repos), what))
 	}
 	return s.assets, s.notes, nil
 }
@@ -444,6 +553,27 @@ func (s *scanner) scanRepos(ctx context.Context, repos []repo) error {
 		if denied {
 			unreadable = append(unreadable, r.full())
 		}
+		// With the archive in memory, workflow files are read from it and
+		// the contents API is not called.
+		fromTree := false
+		if s.deep {
+			if err := s.releases(ctx, r); err != nil {
+				if stopping(err) {
+					return err
+				}
+				s.note("github:"+r.full(), "releases", err.Error())
+			}
+			var err error
+			if fromTree, err = s.code(ctx, r); err != nil {
+				if stopping(err) {
+					return err
+				}
+				s.note("github:"+r.full(), "code", err.Error())
+			}
+		}
+		if fromTree {
+			continue
+		}
 		if err := s.workflows(ctx, r); err != nil {
 			if stopping(err) {
 				return err
@@ -456,7 +586,7 @@ func (s *scanner) scanRepos(ctx context.Context, repos []repo) error {
 	case len(unreadable) == 0:
 	case len(unreadable) <= perRepoNotes:
 		for _, r := range unreadable {
-			s.note("github:"+r, "deploy-keys", "deploy keys not readable: token needs admin on the repository (classic: repo scope; fine-grained: Administration read)")
+			s.note("github:"+r, "deploy-keys", "deploy keys not readable: token needs admin on the repository (classic: repo scope; fine-grained token or GitHub App: Administration read)")
 		}
 	default:
 		s.note(s.target(), "deploy-keys", fmt.Sprintf("deploy keys not readable for %d repos: token needs admin on the repo (classic: repo scope; fine-grained: Administration read). First: %s",
@@ -539,6 +669,10 @@ func productOf(a asset.CryptoAsset) string {
 	switch {
 	case a.Attributes["purpose"] == "deploy-key":
 		return "GitHub deploy key"
+	case a.Attributes["purpose"] == "user-ssh-key":
+		return "GitHub SSH authentication key"
+	case a.Attributes["purpose"] == "release-signing":
+		return a.Attributes["tool"] + " (GitHub release)"
 	case a.Attributes["tool"] != "":
 		return a.Attributes["tool"] + " (GitHub Actions)"
 	case strings.Contains(a.Location, "/gpg/"), strings.Contains(a.Location, "/gpg-"):

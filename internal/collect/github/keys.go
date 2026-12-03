@@ -172,6 +172,14 @@ func (s *scanner) scanMembers(ctx context.Context) error {
 			}
 			s.note("github:user/"+login, "gpg-keys", err.Error())
 		}
+		if s.deep {
+			if err := s.sshAuthKeys(ctx, login); err != nil {
+				if stopping(err) {
+					return err
+				}
+				s.note("github:user/"+login, "ssh-keys", err.Error())
+			}
+		}
 	}
 	return nil
 }
@@ -209,6 +217,57 @@ func (s *scanner) sshSigningKeys(ctx context.Context, login string) error {
 			a.Fingerprint = ssh.FingerprintSHA256(pub)
 			attrs["ssh_key_type"] = pub.Type()
 			a.Evidence.Observed = fmt.Sprintf("public SSH signing key (%s) of org member via GET /users/{user}/ssh_signing_keys", pub.Type())
+		}
+		s.emit(a)
+	}
+	return nil
+}
+
+type sshAuthKey struct {
+	ID        int64   `json:"id"`
+	Key       string  `json:"key"`
+	CreatedAt string  `json:"created_at"`
+	LastUsed  *string `json:"last_used"`
+}
+
+// sshAuthKeys emits a member's public SSH authentication keys (GET
+// /users/{username}/keys, public data). These are the member's personal
+// keys: they open every repository the member can reach, in this
+// organization and elsewhere.
+func (s *scanner) sshAuthKeys(ctx context.Context, login string) error {
+	var keys []sshAuthKey
+	err := paginate(ctx, s.c, "/users/"+esc(login)+"/keys", func(page []sshAuthKey) bool {
+		keys = append(keys, page...)
+		return true
+	})
+	if err != nil {
+		return err
+	}
+	for _, k := range keys {
+		attrs := map[string]string{"user": login, "org": s.org, "purpose": "user-ssh-key", "system_type": asset.SystemSSH}
+		if k.CreatedAt != "" {
+			attrs["created_at"] = k.CreatedAt
+		}
+		if k.LastUsed != nil && *k.LastUsed != "" {
+			attrs["last_used"] = *k.LastUsed
+		}
+		a := asset.CryptoAsset{
+			Location:   fmt.Sprintf("github:user/%s/ssh-keys/%d", login, k.ID),
+			Usage:      asset.UsageSignature,
+			Exposure:   asset.ExposureInternet,
+			Confidence: asset.ConfidenceHigh,
+			Owner:      "@" + login,
+			Attributes: attrs,
+		}
+		pub, alg, bits, ok := sshKeyAlgorithm(k.Key)
+		if !ok {
+			a.Algorithm, a.Confidence = "unknown", asset.ConfidenceLow
+			a.Evidence.Observed = "SSH authentication key listed by the GitHub API; key text did not parse"
+		} else {
+			a.Algorithm, a.KeyBits = alg, bits
+			a.Fingerprint = ssh.FingerprintSHA256(pub)
+			attrs["ssh_key_type"] = pub.Type()
+			a.Evidence.Observed = fmt.Sprintf("public SSH authentication key (%s) of org member via GET /users/{username}/keys", pub.Type())
 		}
 		s.emit(a)
 	}
