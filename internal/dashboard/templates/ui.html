@@ -12,7 +12,7 @@
 {{define "basisbadge"}}{{if eq . "guidance"}}<span class="badge conf-solid" title="Rests on published guidance">guidance</span>{{else if eq . "inference"}}<span class="badge conf-dashed" title="Rests on inference, not on published guidance">inference</span>{{else}}<span class="badge conf-dotted" title="No rule in the profile matches">no rule</span>{{end}}{{end}}
 
 {{/* The rule behind a finding's verdict, linked to the Policies page. Dashed when any part rests on inference. */}}
-{{define "rulelink"}}{{if .C.RuleID}}<a class="link" href="/policies#rule-{{.C.RuleID}}">{{if .C.RuleTitle}}{{.C.RuleTitle}}{{else}}{{.C.RuleID}}{{end}}</a>{{else}}<span class="muted">no rule</span>{{end}}{{end}}
+{{define "rulelink"}}{{if .C.RuleID}}<a class="link" href="/policies#rule-{{.C.RuleID}}">{{if .C.RuleTitle}}{{.C.RuleTitle}}{{else}}{{.C.RuleID}}{{end}}</a>{{with sourceOrg .C.Source}}<div class="sub">Source: {{.}}</div>{{end}}{{else}}<span class="muted">no rule</span>{{end}}{{end}}
 
 {{define "basis"}}{{template "basisbadge" .Basis}}{{if .ReasonInferred}} <span class="badge conf-dashed" title="The status rests on guidance. The commonly given reason for it is an inference.">reason: inference</span>{{end}}{{end}}
 
@@ -96,7 +96,7 @@
   <dt>Quantum safety</dt><dd>{{template "status" .}}</dd>
   <dt>Status rests on</dt><dd>{{template "basisbadge" .Basis}}{{if eq .Basis "inference"}} <span class="muted">This status is an inference, not published guidance.</span>{{end}}</dd>
   {{if .C.Source}}<dt>Citation</dt><dd>{{.C.Source}}</dd>{{end}}
-  {{if .C.RuleID}}<dt>Policy</dt><dd>{{if .C.RuleTitle}}{{.C.RuleTitle}} <span class="muted mono">({{.C.RuleID}})</span>{{else}}<span class="mono">{{.C.RuleID}}</span>{{end}} <span class="muted">· listed with its source on the Policies page</span></dd>{{end}}
+  {{if .C.RuleID}}<dt>Policy</dt><dd>{{if .C.RuleTitle}}{{.C.RuleTitle}} <span class="muted mono">({{.C.RuleID}})</span>{{else}}<span class="mono">{{.C.RuleID}}</span>{{end}} {{with sourceOrg .C.Source}}<div class="muted small">Source: {{.}}. The full citation is on the Policies page.</div>{{end}}</dd>{{end}}
   {{if .C.Note}}<dt>Note</dt><dd>{{.C.Note}}</dd>{{end}}
 </dl></div></div>
 {{if .C.Rationale}}<div class="callout mt-3{{if eq (printf "%s" .C.RationaleBasis) "inference"}} callout-dashed{{end}}">

@@ -14,7 +14,7 @@
   {{if .Count}}<a class="link small" href="/findings?rule={{.ID}}">{{.Count}} {{plural .Count "finding" "findings"}}</a>{{else}}<span class="muted small">no findings</span>{{end}}</div>
   <div class="card-body"><dl class="kv">
     <dt>Applies to</dt><dd>{{.Matches}}</dd>
-    <dt>Source</dt><dd class="anywhere">{{linkify .Source}}</dd>
+    <dt>Source</dt><dd class="anywhere">{{with sourceOrg .Source}}<strong>{{.}}</strong><br>{{end}}{{linkify .Source}}</dd>
     {{if .Note}}<dt>Note</dt><dd>{{.Note}}</dd>{{end}}
     {{if .Rationale}}<dt>Why</dt><dd>{{.Rationale}} {{template "basisbadge" .RationaleBasis}}{{if .RationaleSource}}<div class="muted small mt-1 anywhere">Source: {{linkify .RationaleSource}}</div>{{end}}</dd>{{end}}
   </dl></div>

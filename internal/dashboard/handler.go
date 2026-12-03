@@ -56,6 +56,31 @@ var funcs = template.FuncMap{
 	"add":      func(a, b int) int { return a + b },
 	"fieldID":  func(kind, name string) string { return "f-" + kind + "-" + name },
 	"basename": path.Base,
+	"sourceOrg": sourceOrg,
+}
+
+// sourceOrg names who published the source a rule cites, so a reader can
+// tell a government advisory from a standards body or a third party. The
+// first source in the text decides.
+func sourceOrg(src string) string {
+	type org struct{ match, label string }
+	orgs := []org{
+		{"NSA ", "NSA advisory · US government"},
+		{"NIST", "NIST · US government"},
+		{"FIPS", "NIST · US government"},
+		{"draft-", "IETF draft · standards body"},
+		{"RFC", "IETF RFC · standards body"},
+	}
+	best, at := "", -1
+	for _, o := range orgs {
+		if i := strings.Index(src, o.match); i >= 0 && (at < 0 || i < at) {
+			best, at = o.label, i
+		}
+	}
+	if best == "" && strings.TrimSpace(src) != "" {
+		return "Third party"
+	}
+	return best
 }
 
 // linkify escapes s and turns https:// URLs and local /connect/ paths into

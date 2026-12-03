@@ -569,3 +569,20 @@ func TestGettingStarted(t *testing.T) {
 	_, body = get(t, Handler(b, Options{}), "/")
 	mustContain(t, body, `href="/start"`)
 }
+
+func TestSourceOrg(t *testing.T) {
+	cases := map[string]string{
+		"NSA PP-26-4956 p.2 https://x":                            "NSA advisory · US government",
+		"NIST SP 800-131A Rev. 2":                                 "NIST · US government",
+		"FIPS 186-5 removes DSA":                                  "NIST · US government",
+		"RFC 8996 deprecates TLS 1.0 and 1.1; NSA PP-26-4956 p.2": "IETF RFC · standards body",
+		"X-Wing hybrid KEM, IETF draft-connolly-cfrg-xwing-kem":   "IETF draft · standards body",
+		"A vendor blog":                                           "Third party",
+		"":                                                        "",
+	}
+	for in, want := range cases {
+		if got := sourceOrg(in); got != want {
+			t.Errorf("sourceOrg(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
