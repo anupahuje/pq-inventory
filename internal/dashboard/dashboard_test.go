@@ -152,7 +152,7 @@ func TestPagesRender(t *testing.T) {
 
 	t.Run("products", func(t *testing.T) {
 		_, body := get(t, h, "/products")
-		mustContain(t, body, "OpenSSH", "8.2p1", "strongSwan", "5.9.8", "nginx", "1.25.3", "1.27.0", "Cloud KMS", "not observed", ">later</span>", "Worst status", "2 findings have no product recorded")
+		mustContain(t, body, "OpenSSH", "8.2p1", "strongSwan", "5.9.8", "nginx", "1.25.3", "1.27.0", "Cloud KMS", "not observed", "<th>What to do</th>", "2 findings have no product recorded")
 	})
 
 	t.Run("changes", func(t *testing.T) {

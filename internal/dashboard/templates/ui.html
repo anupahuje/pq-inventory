@@ -156,13 +156,12 @@
 {{else}}<div class="empty"><div class="empty-title">Nothing needs a mitigation plan</div>Every endpoint can reach TLS 1.3, or TLS 1.2 per CNSA 1.0, by configuration.</div>{{end}}
 {{end}}
 
-{{define "products-table"}}<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Product</th><th>Version</th><th>Where used</th><th>Algorithms</th><th>Worst status</th><th>Owner</th></tr></thead><tbody>
+{{define "products-table"}}<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Product</th><th>Version</th><th>Where used</th><th>Algorithms</th><th>What to do</th></tr></thead><tbody>
 {{range .Rows}}<tr>
   <td>{{if $.Static}}<span class="strong">{{.Product}}</span>{{else}}<a class="t-title" href="{{.URL}}">{{.Product}}</a>{{end}}</td>
   <td class="mono">{{if .Version}}{{.Version}}{{else}}<span class="muted">not observed</span>{{end}}</td>
   <td class="wide"><div>{{.Count}} {{plural .Count "use" "uses"}}</div>{{range .Locations}}<div class="sub mono">{{.}}</div>{{end}}{{if .More}}<div class="sub">and {{.More}} more</div>{{end}}</td>
   <td class="mono">{{join .Algorithms ", "}}</td>
   <td>{{template "state" dict "Kind" .WorstState "Text" .WorstLabel}}</td>
-  <td><span class="badge conf-dotted">later</span></td>
 </tr>{{end}}
 </tbody></table></div>{{end}}
