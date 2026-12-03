@@ -563,8 +563,7 @@ func TestGettingStarted(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("status %d", w.Code)
 	}
-	mustContain(t, body, "From install to a fix list in five steps", `href="/connections#connect-domains"`, `href="/findings?fixed_by=you&amp;status=not-approved"`,
-		"pq-inventory.yaml", `href="/start"`, "connected")
+	mustContain(t, body, "Getting started", `href="/connections"`, `href="/findings?risk=critical&amp;fixed_by=you"`, "pq-inventory.yaml", `href="/start"`, "start-step done")
 	b := newFake()
 	b.rep, b.connections = nil, nil
 	_, body = get(t, Handler(b, Options{}), "/")
