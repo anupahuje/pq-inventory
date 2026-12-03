@@ -19,7 +19,7 @@
     {{if .Rationale}}<dt>Why</dt><dd>{{.Rationale}} {{template "basisbadge" .RationaleBasis}}{{if .RationaleSource}}<div class="muted small mt-1 anywhere">Source: {{linkify .RationaleSource}}</div>{{end}}</dd>{{end}}
   </dl></div>
 </div>{{end}}</div>
-{{if .Unmatched}}<p class="muted small mt-3">{{.Unmatched}} {{plural .Unmatched "finding matches" "findings match"}} no rule and {{plural .Unmatched "is" "are"}} marked "Needs a manual check".</p>{{end}}
+{{if .Unmatched}}<p class="muted small mt-3">{{.Unmatched}} {{plural .Unmatched "finding matches" "findings match"}} no rule and {{plural .Unmatched "is" "are"}} marked "Check by hand".</p>{{end}}
 
 {{if .Others}}{{template "section" dict "N" "02" "T" "Other profiles"}}
 <div class="rows">{{range .Others}}<div class="row row-wide"><div class="mono">{{.Name}}</div><div><div class="row-title">{{.Title}}</div><div class="row-meta">{{.Description}}</div></div><div></div></div>{{end}}</div>

@@ -161,15 +161,28 @@ func factorLabel(n string) string {
 func statusLabel(s policy.Status) string {
 	switch s {
 	case policy.StatusLegacy:
-		return "Weak even today"
+		return "Replace now: weak even today"
 	case policy.StatusAtRisk:
-		return "Breaks with a quantum computer"
+		return "Replace: a quantum computer breaks it"
 	case policy.StatusStopgap:
-		return "Fine for now"
+		return "Keep for now"
 	case policy.StatusPQReady:
-		return "Quantum-safe"
+		return "No action: quantum-safe"
 	}
-	return "Needs a manual check"
+	return "Check by hand"
+}
+
+// statusOpts lists the status filter. "Replace now or later" is offered
+// only when a link (from the overview) already selects it.
+func statusOpts(cur string) []opt {
+	var o []opt
+	if cur == "not-approved" {
+		o = append(o, opt{Value: "not-approved", Label: "Replace (now or later)"})
+	}
+	for _, st := range []policy.Status{policy.StatusLegacy, policy.StatusAtRisk, policy.StatusStopgap, policy.StatusUnknown, policy.StatusPQReady} {
+		o = append(o, opt{Value: string(st), Label: statusLabel(st)})
+	}
+	return o
 }
 
 // statusState maps a status onto the design system's state dots.
@@ -542,10 +555,7 @@ func selects(f filter, all []findingView) []selectView {
 		sel("factor", "Factor", f.Factor, factors),
 		sel("risk", "Risk", f.Risk, levels),
 		sel("fixed_by", "Who fixes it", f.FixedBy, []opt{{Value: "you", Label: "You"}, {Value: "provider", Label: "Provider"}}),
-		sel("status", "Quantum safety", f.Status, []opt{
-			{Value: "not-approved", Label: "Must be replaced (either of the next two)"},
-			{Value: "legacy", Label: "Weak even today"}, {Value: "at-risk", Label: "Breaks with a quantum computer"}, {Value: "stopgap", Label: "Fine for now"},
-			{Value: "unknown", Label: "Needs a manual check"}, {Value: "pq-ready", Label: "Quantum-safe"}}),
+		sel("status", "What to do", f.Status, statusOpts(f.Status)),
 		sel("source", "Source", f.Source, sources),
 		sel("exposure", "Exposure", f.Exposure, []opt{{Value: "internet", Label: "Internet"}, {Value: "internal", Label: "Internal"}, {Value: "unknown", Label: "Unknown"}}),
 	}

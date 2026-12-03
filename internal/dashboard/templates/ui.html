@@ -93,7 +93,7 @@
 
 {{template "section" dict "N" "03" "T" "Classification"}}
 <div class="card"><div class="card-body"><dl class="kv">
-  <dt>Quantum safety</dt><dd>{{template "status" .}}</dd>
+  <dt>What to do</dt><dd>{{template "status" .}}</dd>
   <dt>Status rests on</dt><dd>{{template "basisbadge" .Basis}}{{if eq .Basis "inference"}} <span class="muted">This status is an inference, not published guidance.</span>{{end}}</dd>
   {{if .C.Source}}<dt>Citation</dt><dd>{{.C.Source}}</dd>{{end}}
   {{if .C.RuleID}}<dt>Policy</dt><dd>{{if .C.RuleTitle}}{{.C.RuleTitle}} <span class="muted mono">({{.C.RuleID}})</span>{{else}}<span class="mono">{{.C.RuleID}}</span>{{end}} {{with sourceOrg .C.Source}}<div class="muted small">Source: {{.}}. The full citation is on the Policies page.</div>{{end}}</dd>{{end}}

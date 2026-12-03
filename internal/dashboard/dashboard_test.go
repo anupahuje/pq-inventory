@@ -102,8 +102,8 @@ func TestPagesRender(t *testing.T) {
 
 	t.Run("findings", func(t *testing.T) {
 		_, body := get(t, h, "/findings")
-		mustContain(t, body, "9 findings.", "Critical", "High", "Medium", "Post-quantum ready", "Weak even today", "Breaks with a quantum computer", "Fine for now", "Needs a manual check", "Quantum-safe", "Quantum safety",
-			`href="/policies#rule-rule-at-risk"`, "<th>Quantum safety</th>", "<th>Why</th>", `name="system"`, `name="factor"`, `name="risk"`, `name="status"`, `name="source"`, `name="exposure"`, `name="q"`)
+		mustContain(t, body, "9 findings.", "Critical", "High", "Medium", "Post-quantum ready", "Replace now: weak even today", "Replace: a quantum computer breaks it", "Keep for now", "Check by hand", "No action: quantum-safe", "What to do",
+			`href="/policies#rule-rule-at-risk"`, "<th>What to do</th>", "<th>Why</th>", `name="system"`, `name="factor"`, `name="risk"`, `name="status"`, `name="source"`, `name="exposure"`, `name="q"`)
 		for _, f := range fs {
 			mustContain(t, body, "/findings/"+f.Asset.ID)
 		}
@@ -157,9 +157,9 @@ func TestPagesRender(t *testing.T) {
 
 	t.Run("changes", func(t *testing.T) {
 		_, body := get(t, h, "/changes")
-		mustContain(t, body, "New", "Changed", "Gone", "quantum safety: Fine for now → Breaks with a quantum computer", "risk: Medium → Critical", "ssh://old.example.com:22", "no longer observed")
+		mustContain(t, body, "New", "Changed", "Gone", "quantum safety: Keep for now → Replace: a quantum computer breaks it", "risk: Medium → Critical", "ssh://old.example.com:22", "no longer observed")
 		_, body = get(t, h, "/changes?kind=gone")
-		mustNotContain(t, body, "first seen", "quantum safety: Fine for now")
+		mustNotContain(t, body, "first seen", "quantum safety: Keep for now")
 		mustContain(t, body, "DSA-1024")
 	})
 
@@ -550,7 +550,7 @@ func TestPolicies(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("status %d", w.Code)
 	}
-	mustContain(t, body, "Why each finding gets its verdict", `id="rule-ecc-not-approved"`, "Breaks with a quantum computer",
+	mustContain(t, body, "Why each finding gets its verdict", `id="rule-ecc-not-approved"`, "Replace: a quantum computer breaks it",
 		">guidance</span>", ">inference</span>", "Filippo Valsorda", `href="https://media.defense.gov/`, "Other profiles", "cnsa-2.0", `href="/policies"`)
 	mustNotContain(t, body, `href="/changes"`)
 	_, body = get(t, h, "/findings?rule=rule-legacy")
