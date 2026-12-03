@@ -1,0 +1,13 @@
+/bin/
+/dist/
+*.test
+*.out
+.env
+.env.*
+pq-inventory-report.*
+.DS_Store
+
+# Local scan output: never commit reports
+/reports/
+*.sarif
+*.cbom.json
