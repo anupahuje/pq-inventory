@@ -129,7 +129,7 @@ profile: interim-2026-12
 
 # Where reports go, and which formats to write.
 output: pq-report
-formats: [md, json]
+formats: [md, json]   # also: sarif, cbom
 
 # CI: exit non-zero when a finding at or above this severity is not in the baseline.
 # fail_on: high

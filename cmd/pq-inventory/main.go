@@ -106,7 +106,7 @@ func parseScan(args []string, stderr io.Writer) (*scanOpts, error) {
 	gcp := fs.String("gcp", "", "GCP project ID")
 	profile := fs.String("profile", "", "policy profile name or YAML path (default interim-2026-12)")
 	out := fs.String("out", "", "output directory (default pq-report)")
-	formats := fs.String("format", "", "comma-separated formats: md,json (default md,json)")
+	formats := fs.String("format", "", "comma-separated formats: md,json,sarif,cbom (default md,json)")
 	failOn := fs.String("fail-on", "", "exit 3 if a finding at or above this severity (low, medium, high, critical) is not in the baseline")
 	baseline := fs.String("baseline", "", "previous inventory.json whose findings do not fail the gate")
 	noSSH := fs.Bool("no-ssh", false, "do not probe SSH on port 22 of bare hostnames")
@@ -237,6 +237,10 @@ func cmdScan(args []string, stdout, stderr io.Writer) int {
 			name, write = "report.md", report.WriteMarkdown
 		case "json":
 			name, write = "inventory.json", report.WriteJSON
+		case "sarif":
+			name, write = "results.sarif", report.WriteSARIF
+		case "cbom", "cyclonedx":
+			name, write = "cbom.cdx.json", report.WriteCBOM
 		default:
 			fmt.Fprintf(stderr, "warning: format %q is not available in this build; skipped\n", f)
 			continue

@@ -25,6 +25,8 @@ import (
 var Writers = map[string]func(io.Writer, *Report) error{
 	"markdown": WriteMarkdown,
 	"json":     WriteJSON,
+	"sarif":    WriteSARIF,
+	"cbom":     WriteCBOM,
 }
 
 func b64(n *big.Int) string { return base64.RawURLEncoding.EncodeToString(n.Bytes()) }
