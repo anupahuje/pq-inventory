@@ -15,7 +15,7 @@ You clone it or download a binary, run it on your laptop or a VM, connect your G
 
 ## Quick start: the dashboard
 
-New here? [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) takes you from install to a fix list in five steps.
+New here? [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) takes you from install to a fix list in four steps.
 
 ```sh
 go install github.com/mvdmanish4/pq-inventory/cmd/pq-inventory@latest
