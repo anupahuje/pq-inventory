@@ -108,26 +108,26 @@ Profiles are data files, versioned, with a source citation per rule.
 
 | # | Requirement | Status |
 |---|---|---|
-| 1 | Domains-only scan runs with no credentials and finishes in under 60 seconds for 10 domains | Not started |
-| 2 | `external` detects whether a server supports X25519MLKEM768, including when it supports it but negotiates classical | Not started |
-| 3 | `external` reports certificate chain key and signature algorithms, including the root | Not started |
-| 4 | `external` reports SSH host key types and KEX algorithms | Not started |
-| 5 | `external` reports JWKS key types and algorithms from OIDC discovery | Not started |
+| 1 | Domains-only scan runs with no credentials and finishes in under 60 seconds for 10 domains | In progress: works end to end on local test servers; timing for 10 real domains not yet measured |
+| 2 | `external` detects whether a server supports X25519MLKEM768, including when it supports it but negotiates classical | Done: per-group probes; tested with live local servers and a synthetic classical-preferring server |
+| 3 | `external` reports certificate chain key and signature algorithms, including the root | Done: root comes from the local trust store when the server does not send it |
+| 4 | `external` reports SSH host key types and KEX algorithms | Done: tested against a local SSH server; stops before authentication |
+| 5 | `external` reports JWKS key types and algorithms from OIDC discovery | Done: falls back to /.well-known/jwks.json |
 | 6 | `repo` finds crypto usage in Python, JavaScript/TypeScript, and Go | Not started |
 | 7 | `github` lists deploy keys by algorithm | Not started |
 | 8 | `gcp` lists KMS key algorithms, SSL policies, and user-managed service account keys | Not started |
 | 9 | Three policy profiles ship, each rule with a citation | Done: profiles load and validate in tests; rules without a source or basis are rejected |
-| 10 | Every finding has a status, a priority, and a fix | Not started |
+| 10 | Every finding has a status, a priority, and a fix | Done for `external` findings; generic recipes cover the rest (tested end to end) |
 | 11 | Markdown, JSON, CBOM, and SARIF outputs validate against their schemas | Not started |
-| 12 | CI gate fails on new findings above a chosen severity | Not started |
-| 13 | No private key bytes or secrets appear in any output (tested) | Not started |
-| 14 | Unit tests for the policy engine and each collector's parser | In progress: policy engine and normalization tested |
+| 12 | CI gate fails on new findings above a chosen severity | Done: `--fail-on` with `--baseline` (tested); GitHub Action not yet |
+| 13 | No private key bytes or secrets appear in any output (tested) | Done for Markdown and JSON (`internal/report/nosecrets_test.go`); SARIF and CBOM to be added to the same test |
+| 14 | Unit tests for the policy engine and each collector's parser | In progress: policy, normalization, recipes, config and `external` tested |
 | 15 | Run against a real test project (domains, repos, GCP) and review results for false positives | Not started |
-| 16 | README quick start works on a clean machine | Not started |
-| 17 | `external` lists every accepted TLS key-exchange group and flags TLS below 1.3 | Not started |
-| 18 | `doctor` reports missing permissions for GitHub and GCP without scanning | Not started |
-| 19 | `init` writes a config file that `scan` reads | Not started |
-| 20 | Markdown report has the advisory-action grouping and the mitigation-plan table | Not started |
+| 16 | README quick start works on a clean machine | In progress: clean clone builds, installs and passes tests; release binaries pending |
+| 17 | `external` lists every accepted TLS key-exchange group and flags TLS below 1.3 | Done |
+| 18 | `doctor` reports missing permissions for GitHub and GCP without scanning | In progress: checks credentials exist; per-permission checks come with the collectors |
+| 19 | `init` writes a config file that `scan` reads | Done (tested) |
+| 20 | Markdown report has the advisory-action grouping and the mitigation-plan table | Done |
 
 ## 7. Decisions
 
