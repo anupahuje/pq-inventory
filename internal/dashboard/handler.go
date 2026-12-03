@@ -51,11 +51,11 @@ var funcs = template.FuncMap{
 		}
 		return m
 	},
-	"join":     strings.Join,
-	"linkify":  linkify,
-	"add":      func(a, b int) int { return a + b },
-	"fieldID":  func(kind, name string) string { return "f-" + kind + "-" + name },
-	"basename": path.Base,
+	"join":      strings.Join,
+	"linkify":   linkify,
+	"add":       func(a, b int) int { return a + b },
+	"fieldID":   func(kind, name string) string { return "f-" + kind + "-" + name },
+	"basename":  path.Base,
 	"sourceOrg": sourceOrg,
 }
 
