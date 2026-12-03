@@ -1,0 +1,121 @@
+package policy
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/mvdmanish4/pq-inventory/internal/asset"
+)
+
+func mustLoad(t *testing.T, name string) *Profile {
+	t.Helper()
+	p, err := Load(name)
+	if err != nil {
+		t.Fatalf("load %s: %v", name, err)
+	}
+	return p
+}
+
+func TestBuiltinProfilesLoadAndCite(t *testing.T) {
+	names := BuiltinNames()
+	if len(names) != 3 {
+		t.Fatalf("want 3 built-in profiles, got %v", names)
+	}
+	for _, n := range names {
+		p := mustLoad(t, n)
+		if p.Name != n {
+			t.Errorf("file %s declares profile %s", n, p.Name)
+		}
+		for _, r := range p.Rules {
+			if r.Source == "" || (r.Basis != BasisGuidance && r.Basis != BasisInference) {
+				t.Errorf("%s/%s lacks source or basis", n, r.ID)
+			}
+		}
+	}
+}
+
+func TestValidateRejectsUncitedRule(t *testing.T) {
+	_, err := Parse([]byte("profile: x\nversion: 1\nrules:\n  - id: a\n    match: {algorithm: [RSA-2048]}\n    status: at-risk\n    basis: guidance\n"))
+	if err == nil || !strings.Contains(err.Error(), "source") {
+		t.Fatalf("want missing-source error, got %v", err)
+	}
+	_, err = Parse([]byte("profile: x\nversion: 1\nrules:\n  - id: a\n    match: {algorithm: [RSA-2048]}\n    status: at-risk\n    basis: hunch\n    source: me\n"))
+	if err == nil || !strings.Contains(err.Error(), "basis") {
+		t.Fatalf("want basis error, got %v", err)
+	}
+}
+
+func a(alg string, bits int) asset.CryptoAsset {
+	return asset.CryptoAsset{Source: asset.SourceExternal, Location: "h:443", Usage: asset.UsageKeyExchange, Algorithm: alg, KeyBits: bits}
+}
+
+func TestClassifyProfiles(t *testing.T) {
+	type tc struct {
+		alg    string
+		bits   int
+		status Status
+		basis  Basis
+	}
+	table := map[string][]tc{
+		"interim-2026-12": {
+			{"X25519", 0, StatusAtRisk, BasisInference},
+			{"ECDSA-P256", 0, StatusAtRisk, BasisInference},
+			{"Ed25519", 0, StatusAtRisk, BasisInference},
+			{"RSA-2048", 0, StatusAtRisk, BasisGuidance},
+			{"RSA", 0, StatusAtRisk, BasisGuidance},
+			{"RSA-1024", 0, StatusLegacy, BasisGuidance},
+			{"RSA-4096", 0, StatusStopgap, BasisGuidance},
+			{"ECDSA-P384", 0, StatusStopgap, BasisGuidance},
+			{"X25519MLKEM768", 0, StatusPQReady, BasisGuidance},
+			{"ML-DSA-65", 0, StatusPQReady, BasisGuidance},
+			{"DH-2048", 0, StatusAtRisk, BasisGuidance},
+			{"sntrup761x25519", 0, StatusStopgap, BasisInference},
+			{"brand-new-alg", 0, StatusUnknown, ""},
+		},
+		"cnsa-2.0": {
+			{"ML-KEM-1024", 0, StatusPQReady, BasisGuidance},
+			{"X25519MLKEM768", 0, StatusStopgap, BasisGuidance},
+			{"RSA-3072", 0, StatusStopgap, BasisGuidance},
+			{"ECDSA-P384", 0, StatusStopgap, BasisGuidance},
+			{"RSA-2048", 0, StatusAtRisk, BasisGuidance},
+			{"X25519", 0, StatusAtRisk, BasisGuidance},
+		},
+		"nist-ir-8547": {
+			{"RSA-2048", 0, StatusAtRisk, BasisGuidance},
+			{"RSA", 0, StatusAtRisk, BasisGuidance},
+			{"ECDSA-P256", 0, StatusStopgap, BasisGuidance},
+			{"X25519", 0, StatusStopgap, BasisGuidance},
+			{"DSA-2048", 0, StatusLegacy, BasisGuidance},
+			{"ML-KEM-768", 0, StatusPQReady, BasisGuidance},
+		},
+	}
+	for name, cases := range table {
+		p := mustLoad(t, name)
+		for _, c := range cases {
+			got := p.Classify(a(c.alg, c.bits))
+			if got.Status != c.status || got.Basis != c.basis {
+				t.Errorf("%s: %s => %s/%s (rule %s), want %s/%s", name, c.alg, got.Status, got.Basis, got.RuleID, c.status, c.basis)
+			}
+		}
+	}
+}
+
+func TestEvaluateRanksAndDedupes(t *testing.T) {
+	p := mustLoad(t, "interim-2026-12")
+	in := []asset.CryptoAsset{a("X25519MLKEM768", 0), a("RSA-1024", 0), a("X25519", 0), a("X25519", 0)}
+	for i := range in {
+		in[i].Exposure = asset.ExposureInternet
+		in[i].Confidence = asset.ConfidenceHigh
+		in[i].Finalize()
+	}
+	f := Evaluate(p, in, nil)
+	if len(f) != 3 {
+		t.Fatalf("want 3 findings after dedupe, got %d", len(f))
+	}
+	if f[0].Asset.Algorithm != "RSA-1024" || f[2].Asset.Algorithm != "X25519MLKEM768" {
+		t.Fatalf("bad order: %s, %s, %s", f[0].Asset.Algorithm, f[1].Asset.Algorithm, f[2].Asset.Algorithm)
+	}
+	if f[2].Severity != SeverityNone || f[0].Severity != SeverityCritical || f[0].Rank != 1 {
+		t.Fatalf("bad severity/rank: %+v", f[0])
+	}
+}

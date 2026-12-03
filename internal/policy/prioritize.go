@@ -1,0 +1,154 @@
+package policy
+
+import (
+	"fmt"
+	"math"
+	"sort"
+
+	"github.com/mvdmanish4/pq-inventory/internal/asset"
+)
+
+// Severity buckets a finding's score for CI gating and SARIF levels.
+type Severity string
+
+const (
+	SeverityNone     Severity = "none"
+	SeverityLow      Severity = "low"
+	SeverityMedium   Severity = "medium"
+	SeverityHigh     Severity = "high"
+	SeverityCritical Severity = "critical"
+)
+
+var severityOrder = map[Severity]int{SeverityNone: 0, SeverityLow: 1, SeverityMedium: 2, SeverityHigh: 3, SeverityCritical: 4}
+
+// ParseSeverity validates a severity name.
+func ParseSeverity(s string) (Severity, error) {
+	sev := Severity(s)
+	if _, ok := severityOrder[sev]; !ok {
+		return "", fmt.Errorf("unknown severity %q (use low, medium, high, critical)", s)
+	}
+	return sev, nil
+}
+
+// AtLeast reports whether s is at or above min.
+func (s Severity) AtLeast(min Severity) bool { return severityOrder[s] >= severityOrder[min] }
+
+// Fix is the concrete remediation for a finding.
+type Fix struct {
+	RecipeID   string   `json:"recipe_id"`
+	Title      string   `json:"title"`
+	Steps      []string `json:"steps"`
+	References []string `json:"references,omitempty"`
+}
+
+// Finding is an asset with its classification, priority and fix.
+type Finding struct {
+	Rank           int               `json:"rank"`
+	Score          int               `json:"score"`
+	Severity       Severity          `json:"severity"`
+	Classification Classification    `json:"classification"`
+	Asset          asset.CryptoAsset `json:"asset"`
+	Fix            *Fix              `json:"fix,omitempty"`
+}
+
+var statusWeight = map[Status]float64{
+	StatusLegacy:  1.0,
+	StatusAtRisk:  0.85,
+	StatusUnknown: 0.4,
+	StatusStopgap: 0.35,
+	StatusPQReady: 0,
+}
+
+var exposureWeight = map[asset.Exposure]float64{
+	asset.ExposureInternet: 1.0,
+	asset.ExposureUnknown:  0.75,
+	asset.ExposureInternal: 0.6,
+}
+
+// Confidentiality of traffic (harvest now, decrypt later) and long-lived
+// signing keys rank highest.
+var usageWeight = map[asset.Usage]float64{
+	asset.UsageKeyExchange:  1.0,
+	asset.UsageKeyWrap:      0.95,
+	asset.UsageTokenSigning: 0.9,
+	asset.UsageCertificate:  0.85,
+	asset.UsageSignature:    0.85,
+	asset.UsageHostKey:      0.75,
+}
+
+var confidenceWeight = map[asset.Confidence]float64{
+	asset.ConfidenceHigh:   1.0,
+	asset.ConfidenceMedium: 0.85,
+	asset.ConfidenceLow:    0.6,
+}
+
+func weight(m map[asset.Usage]float64, k asset.Usage) float64 {
+	if v, ok := m[k]; ok {
+		return v
+	}
+	return 0.8
+}
+
+// Score is status x exposure x usage x confidence, scaled to 0..100.
+func Score(c Classification, a asset.CryptoAsset) int {
+	e, ok := exposureWeight[a.Exposure]
+	if !ok {
+		e = 0.75
+	}
+	conf, ok := confidenceWeight[a.Confidence]
+	if !ok {
+		conf = 0.85
+	}
+	return int(math.Round(100 * statusWeight[c.Status] * e * weight(usageWeight, a.Usage) * conf))
+}
+
+// SeverityFor buckets a score.
+func SeverityFor(score int) Severity {
+	switch {
+	case score >= 70:
+		return SeverityCritical
+	case score >= 50:
+		return SeverityHigh
+	case score >= 25:
+		return SeverityMedium
+	case score > 0:
+		return SeverityLow
+	}
+	return SeverityNone
+}
+
+// Evaluate classifies and ranks assets. Duplicate asset IDs are merged.
+// fixer may be nil.
+func Evaluate(p *Profile, assets []asset.CryptoAsset, fixer func(Finding) *Fix) []Finding {
+	seen := map[string]bool{}
+	var out []Finding
+	for _, a := range assets {
+		if a.ID == "" {
+			a.Finalize()
+		}
+		if seen[a.ID] {
+			continue
+		}
+		seen[a.ID] = true
+		c := p.Classify(a)
+		s := Score(c, a)
+		f := Finding{Score: s, Severity: SeverityFor(s), Classification: c, Asset: a}
+		if fixer != nil {
+			f.Fix = fixer(f)
+		}
+		out = append(out, f)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Score != out[j].Score {
+			return out[i].Score > out[j].Score
+		}
+		if out[i].Asset.Location != out[j].Asset.Location {
+			return out[i].Asset.Location < out[j].Asset.Location
+		}
+		return out[i].Asset.Algorithm < out[j].Asset.Algorithm
+	})
+	for i := range out {
+		out[i].Rank = i + 1
+	}
+	return out
+}

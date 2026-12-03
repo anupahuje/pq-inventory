@@ -1,0 +1,101 @@
+# Interim profile reflecting the NSA advisory of 2026-12-02.
+#
+# Each rule states its basis:
+#   guidance  = rests on published guidance (the source says so)
+#   inference = rests on an expert's reading of guidance, not on a published
+#               statement or a confirmed break
+#
+# Rules are evaluated in order. The first match wins.
+profile: interim-2026-12
+version: 1
+title: Interim (December 2026)
+description: >
+  Treats 256-bit elliptic curves as the highest-risk classical algorithms,
+  accepts RSA-3072+ and P-384 as stopgaps, and expects hybrid post-quantum
+  key exchange. The claim that 256-bit curves are weakened by a classical
+  attack is an inference, not a confirmed break; rules that depend on it say so.
+rules:
+  - id: weak-classical
+    match:
+      family: [RSA, DSA, DH]
+      max_bits: 2047
+    status: legacy
+    basis: guidance
+    source: "NIST SP 800-131A Rev. 2 (keys under 112-bit security disallowed) https://csrc.nist.gov/pubs/sp/800/131/a/r2/final"
+    note: Already disallowed for classical reasons, independent of the quantum timeline.
+
+  - id: pre-standard-kyber
+    match:
+      algorithm: [X25519Kyber768Draft00]
+    status: legacy
+    basis: guidance
+    source: "draft-tls-westerbaan-xyber768d00 is superseded by X25519MLKEM768 (draft-ietf-tls-ecdhe-mlkem) https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/"
+    note: Pre-standard Kyber codepoint. Clients are removing it; move to X25519MLKEM768.
+
+  - id: pq-standard
+    match:
+      algorithm: [X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, mlkem768x25519,
+                  ML-KEM-512, ML-KEM-768, ML-KEM-1024, ML-DSA-44, ML-DSA-65, ML-DSA-87,
+                  SLH-DSA, LMS, XMSS]
+    status: pq-ready
+    basis: guidance
+    source: "NSA advisory PP-26-4956 (2026-12-02), which names ML-KEM and ML-DSA as the PQC target and points to IETF hybrid specifications https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/"
+    note: For hybrids, post-quantum protection comes from the ML-KEM component.
+
+  - id: pq-nonstandard-hybrid
+    match:
+      algorithm: [sntrup761x25519]
+    status: stopgap
+    basis: inference
+    source: "OpenSSH 9.0 release notes https://www.openssh.com/txt/release-9.0"
+    note: >
+      Streamlined NTRU Prime hybrid. Post-quantum, but not an NSA- or NIST-approved
+      algorithm. Prefer mlkem768x25519-sha256 (OpenSSH 9.9+).
+
+  - id: ecc-256
+    match:
+      algorithm: [ECDSA-P256, ECDH-P256, X25519, Ed25519, ECDSA-secp256k1]
+    status: at-risk
+    basis: inference
+    source: "Filippo Valsorda, 'What to Make of the NSA Advisory' (2026-12-02) https://words.filippo.io/nsa-advisory/"
+    note: >
+      The NSA advisory lists elliptic curves other than P-384/P-521 and EdDSA as not
+      approved (that part is published guidance). That 256-bit curves are weakened by a
+      classical attack is an expert's inference from that list, not a confirmed break.
+      Ranked highest-risk here as a precaution.
+
+  - id: nsa-nonapproved
+    match:
+      algorithm: [X448, Ed448]
+      family: [DSA, DH]
+    status: at-risk
+    basis: guidance
+    source: "NSA advisory PP-26-4956 (2026-12-02): DSA, EdDSA and deprecated Diffie-Hellman groups are not approved https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/"
+
+  - id: rsa-2048
+    match:
+      family: [RSA]
+      min_bits: 2048
+      max_bits: 3071
+    status: at-risk
+    basis: guidance
+    source: "NSA advisory PP-26-4956 (2026-12-02): RSA-3072 or P-384 as base size, 2048 only where needed for legacy support https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/"
+    note: Quantum-vulnerable and below the advisory's base size. Acceptable only for legacy compatibility.
+
+  - id: classical-stopgap
+    match:
+      algorithm: [ECDSA-P384, ECDH-P384, ECDSA-P521, ECDH-P521]
+      family: [RSA]
+      min_bits: 3072
+    status: stopgap
+    basis: guidance
+    source: "NSA advisory PP-26-4956 (2026-12-02): RSA-3072 or P-384 as base size https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/"
+    note: Still quantum-vulnerable (harvest-now, decrypt-later). Acceptable while you migrate to ML-KEM / ML-DSA.
+
+  - id: rsa-unknown-size
+    match:
+      algorithm: [RSA]
+    status: at-risk
+    basis: guidance
+    source: "NSA advisory PP-26-4956 (2026-12-02) https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/"
+    note: Key size not observed. Treated as RSA-2048 until confirmed.
