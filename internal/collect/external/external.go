@@ -82,13 +82,8 @@ func validHost(h string) error {
 	return nil
 }
 
-// Note records a probe that did not produce assets, so the report can say
-// what was tried.
-type Note struct {
-	Target string `json:"target"`
-	Probe  string `json:"probe"`
-	Detail string `json:"detail"`
-}
+// Note is asset.Note, kept here for callers of this package.
+type Note = asset.Note
 
 // exposureOf resolves the host: public addresses are internet exposure,
 // private or loopback ones internal.

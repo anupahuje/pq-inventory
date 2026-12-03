@@ -151,3 +151,12 @@ func Family(alg string) string {
 	}
 	return "unknown"
 }
+
+// Note records a probe or collector step that produced no assets (skipped,
+// unreachable, missing permission), so reports can say what was tried.
+// Notes must never contain secrets.
+type Note struct {
+	Target string `json:"target"`
+	Probe  string `json:"probe"`
+	Detail string `json:"detail"`
+}

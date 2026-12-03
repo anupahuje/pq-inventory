@@ -12,7 +12,7 @@
 #
 # Rules are evaluated in order. The first match wins.
 profile: interim-2026-12
-version: 2
+version: 3
 title: Interim (December 2026, NSA PP-26-4956)
 description: >
   Curves other than P-384/P-521, EdDSA, DSA, deprecated DH and pairing-based
@@ -107,7 +107,7 @@ rules:
       max_bits: 3071
     status: at-risk
     basis: guidance
-    source: "NSA PP-26-4956 p.2 and footnote 3: RSA-3072 or P-384 as base size; 2048 may be required for legacy support https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
+    source: "NSA PP-26-4956 p.1 (algorithms not approved in CNSA 2.0 or 1.0) and p.7 Table II (CNSA 1.0 RSA minimum 3072 bits); p.2 footnote 3 (2048 may be required for legacy support) https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
     note: Quantum-vulnerable and below the advisory's base size. Acceptable only for legacy compatibility.
 
   - id: p521-ambiguous

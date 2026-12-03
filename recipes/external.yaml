@@ -81,8 +81,10 @@ recipes:
       - "{location} still accepts {algorithm} from clients that offer only that group. Groups accepted: {groups_accepted}."
       - "The advisory asks to remove weaker elliptic-curve options (PP-26-4956 p.2). Keep the hybrid first and P-384 as the classical fallback, e.g. nginx: ssl_ecdh_curve X25519MLKEM768:SecP384r1MLKEM1024:secp384r1;"
       - "Removing X25519 or P-256 can break older clients. If you must keep one for compatibility, record it in the mitigation plan with the clients that need it."
+      - "If a hosting platform, CDN or managed load balancer terminates TLS for you, this setting is the provider's: record it in the mitigation plan and ask the provider (see the vendor questions reference)."
     references:
       - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+      - https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors
 
   - id: tls-pq-accepted-not-preferred
     match: {source: [external], usage: [key-exchange], attr: {role: "accepted-not-preferred"}}
@@ -98,6 +100,7 @@ recipes:
     steps:
       - "{location} still accepts {algorithm}. Disable it. nginx: ssl_protocols TLSv1.2 TLSv1.3; Apache: SSLProtocol -all +TLSv1.2 +TLSv1.3"
       - "If a client needs it, record the server and the client in the mitigation plan (PP-26-4956 p.2)."
+      - "If a hosting platform, CDN or managed load balancer terminates TLS for you, this setting is the provider's: record it in the mitigation plan and ask the provider (see the vendor questions reference)."
     references:
       - https://www.rfc-editor.org/rfc/rfc8996
 
@@ -131,6 +134,7 @@ recipes:
       - "The leaf certificate has a {algorithm} key and expires {not_after}. Reissuing at renewal is the cheapest moment to change the key."
       - "Request an ECDSA P-384 key (or RSA-3072+ if clients need RSA). certbot: certbot renew --key-type ecdsa --elliptic-curve secp384r1 --force-renewal; for a managed certificate, change the key algorithm setting."
       - "Plan ML-DSA certificates once your CA and clients support them."
+      - "If your hosting platform issues certificates automatically, you may not be able to choose the key type: check its settings, otherwise record it in the mitigation plan and ask the provider."
     references:
       - https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
 

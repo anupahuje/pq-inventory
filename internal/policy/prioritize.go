@@ -105,7 +105,18 @@ func tagBoost(tags []string) float64 {
 	return b
 }
 
-// Score is status x exposure x usage x confidence x tags, scaled to 0..100.
+// fallbackFactor lowers options a server accepts but does not choose for a
+// current client (older clients' fallback), so they rank below what modern
+// clients actually get.
+func fallbackFactor(a asset.CryptoAsset) float64 {
+	switch a.Attributes["role"] {
+	case "accepted", "classical-fallback", "accepted-not-preferred":
+		return 0.6
+	}
+	return 1
+}
+
+// Score is status x exposure x usage x confidence x tags x fallback, scaled to 0..100.
 func Score(c Classification, a asset.CryptoAsset) int {
 	e, ok := exposureWeight[a.Exposure]
 	if !ok {
@@ -115,7 +126,7 @@ func Score(c Classification, a asset.CryptoAsset) int {
 	if !ok {
 		conf = 0.85
 	}
-	return int(math.Min(100, math.Round(100*statusWeight[c.Status]*e*weight(usageWeight, a.Usage)*conf*tagBoost(a.Tags))))
+	return int(math.Min(100, math.Round(100*statusWeight[c.Status]*e*weight(usageWeight, a.Usage)*conf*tagBoost(a.Tags)*fallbackFactor(a))))
 }
 
 // SeverityFor buckets a score.
