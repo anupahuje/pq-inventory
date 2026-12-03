@@ -198,7 +198,7 @@ For each TLS server and load balancer the report and the dashboard's TLS page gi
 | 1 | `serve` runs a local dashboard bound to loopback, refuses other Host headers, CSRF on every change | Done (tested; smoke-tested: 200 on localhost, 421 for a foreign Host) |
 | 2 | Connections persist; secrets in the OS keychain or a 0600 file, never in the database | Done (tested, including raw database bytes) |
 | 3 | Scheduled scans with change history (new, changed, gone) and trend | Done (tested) |
-| 4 | GitHub App created by manifest flow, read-only permissions, installation tokens, code and packages read in memory | Done against a fake GitHub. Needs one real App creation to confirm GitHub accepts the manifest's placeholder webhook URL |
+| 4 | GitHub App created by manifest flow, read-only permissions, installation tokens, code and packages read in memory | Done: confirmed on a real organization (manifest accepted, App installed, Check passed, first scan matched the token-based scan) |
 | 5 | GCP via impersonated reader and Cloud Asset Inventory, with a setup script | Done against a fake API. Needs one real run |
 | 6 | Domain enumeration with the ownership rule | Done (tested) |
 | 7 | Inventory section coverage: TLS, IPsec, SSH, PKI, code signing, Wi-Fi (import), identity, algorithm classes, internal vs internet-facing, criticality, make/model/patch | Done; see the README coverage table |
