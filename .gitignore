@@ -12,3 +12,4 @@ pq-inventory-report.*
 *.sarif
 *.cbom.json
 /pq-report/
+/pq-inventory

@@ -42,6 +42,7 @@ ranked by what to fix first for the post-quantum migration, with a fix for each.
 
 Usage:
   pq-inventory scan [flags]      run a scan (reads pq-inventory.yaml if present)
+  pq-inventory serve [flags]     run the local dashboard and scheduled rescans (127.0.0.1:8765)
   pq-inventory init [domains]    write pq-inventory.yaml for your team
   pq-inventory doctor [flags]    check credentials and permissions, scan nothing
   pq-inventory profiles          list policy profiles and their rules
@@ -67,6 +68,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "scan":
 		return cmdScan(args[1:], stdout, stderr)
+	case "serve":
+		return cmdServe(args[1:], stdout, stderr)
 	case "init":
 		return cmdInit(args[1:], stdout, stderr)
 	case "doctor":

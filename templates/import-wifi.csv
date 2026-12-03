@@ -1,0 +1,11 @@
+# pq-inventory import template: Wi-Fi (WPA2/WPA3-Enterprise).
+# One row per system and algorithm. Lines starting with # are ignored.
+# Give algorithm + key_bits, or paste the certificate (PEM, public part only)
+# into certificate_pem and leave algorithm empty. Never paste a private key.
+# Columns are explained in docs/IMPORT.md. Replace the example rows.
+system_type,name,product,version,location,usage,algorithm,key_bits,exposure,tags,notes,certificate_pem
+wifi,corp-wifi RADIUS server certificate,FreeRADIUS,3.2.5,radius01.example.com:1812,certificate,RSA,2048,internal,widely-depended-on,"WPA3-Enterprise, EAP-TLS. Every client validates this certificate.",
+wifi,corp-wifi issuing CA,Internal PKI,,ca.example.com,certificate,RSA,4096,internal,"critical,widely-depended-on",Signs the RADIUS server and client certificates.,
+wifi,corp-wifi client certificates,MDM-issued,,example-org device fleet,certificate,ECDSA-P256,,internal,,"EAP-TLS client authentication, one certificate per device.",
+wifi,corp-wifi EAP-TLS key exchange,FreeRADIUS,3.2.5,radius01.example.com:1812,key-exchange,ECDH-P256,,internal,,TLS 1.2 inside EAP; group set by the RADIUS server's TLS settings.,
+wifi,guest-wifi SAE,Access point firmware,,guest SSID,key-exchange,ECDH-P256,,internal,,"WPA3-Personal (SAE), default group 19.",

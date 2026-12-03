@@ -1,0 +1,12 @@
+# pq-inventory import template: appliances (IPsec/VPN gateways, HSMs, network gear).
+# One row per system and algorithm. Lines starting with # are ignored.
+# Give algorithm + key_bits, or paste the certificate (PEM, public part only)
+# into certificate_pem and leave algorithm empty. Never paste a private key.
+# Columns are explained in docs/IMPORT.md. Replace the example rows.
+system_type,name,product,version,location,usage,algorithm,key_bits,exposure,tags,notes,certificate_pem
+ipsec,site-to-site tunnel hq-dc1 (IKE key exchange),Example Firewall,10.2,vpn1.example.com,key-exchange,DH group 14,2048,internet,long-lived-data,IKEv2 proposal: modp2048.,
+ipsec,site-to-site tunnel hq-dc1 (peer authentication),Example Firewall,10.2,vpn1.example.com,signature,RSA,2048,internet,,Certificate authentication between the two gateways.,
+vpn,remote-access VPN gateway certificate,Example VPN Gateway,9.1,vpn.example.com:443,certificate,RSA,2048,internet,widely-depended-on,TLS VPN portal used by all staff.,
+hsm,payment signing key,Example HSM,7.4,hsm01.example.test,signature,ECDSA-P384,,internal,critical,Key never leaves the HSM; check the firmware for ML-DSA support.,
+appliance,core switch management,Example Switch OS,17.9,sw-core-1.example.test,host-key,RSA,2048,internal,,SSH host key for management access.,
+appliance,load balancer admin certificate,Example ADC,14.1,lb-admin.example.test:8443,certificate,RSA,2048,internal,,Self-signed management certificate.,
