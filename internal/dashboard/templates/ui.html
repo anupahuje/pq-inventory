@@ -12,7 +12,7 @@
 {{define "basisbadge"}}{{if eq . "guidance"}}<span class="badge conf-solid" title="Rests on published guidance">guidance</span>{{else if eq . "inference"}}<span class="badge conf-dashed" title="Rests on inference, not on published guidance">inference</span>{{else}}<span class="badge conf-dotted" title="No rule in the profile matches">no rule</span>{{end}}{{end}}
 
 {{/* The rule behind a finding's verdict, linked to the Policies page. Dashed when any part rests on inference. */}}
-{{define "rulelink"}}{{if .C.RuleID}}<a class="link nowrap" href="/policies#rule-{{.C.RuleID}}" title="{{if .AnyInference}}Rests partly on inference{{else}}Rests on published guidance{{end}}">{{.C.RuleID}}</a>{{if .AnyInference}} <span class="badge conf-dashed">inference</span>{{end}}{{else}}<span class="muted">no rule</span>{{end}}{{end}}
+{{define "rulelink"}}{{if .C.RuleID}}<a class="link" href="/policies#rule-{{.C.RuleID}}">{{if .C.RuleTitle}}{{.C.RuleTitle}}{{else}}{{.C.RuleID}}{{end}}</a>{{else}}<span class="muted">no rule</span>{{end}}{{end}}
 
 {{define "basis"}}{{template "basisbadge" .Basis}}{{if .ReasonInferred}} <span class="badge conf-dashed" title="The status rests on guidance. The commonly given reason for it is an inference.">reason: inference</span>{{end}}{{end}}
 

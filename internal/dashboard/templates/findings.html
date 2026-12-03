@@ -10,15 +10,16 @@
 </form>
 <p class="muted small mb-3">{{if .Active}}{{.Matched}} of {{.Total}} findings match.{{else}}{{.Total}} findings.{{end}}{{if .Truncated}} Showing the first {{.Shown}}: narrow the filters to see the rest.{{end}}</p>
 {{if .Rows}}
-<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Risk</th><th>Finding</th><th>Quantum safety</th></tr></thead><tbody>
+<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Risk</th><th>Finding</th><th>System</th><th>Who fixes it</th><th>Quantum safety</th><th>Why</th><th>Factors</th><th>Exposure</th></tr></thead><tbody>
 {{range .Rows}}<tr>
-  <td class="risk-cell">{{template "tier" .}}
-    <div class="sub">{{if eq .FixedBy "provider"}}Provider: {{.Provider}}{{else}}You can fix{{end}}</div>
-    {{if .Factors}}<div class="sub">{{range $i, $f := .Factors}}{{if $i}}, {{end}}{{factorLabel $f.Name}}{{end}}</div>{{end}}</td>
-  <td class="wide"><a class="t-title" href="{{.URL}}">{{.Title}}</a>
-    <div class="sub mono">{{.Algorithm}}{{if .Size}} · {{.Size}}{{end}} · {{.Location}}</div>
-    <div class="sub">{{.SystemLabel}} · {{if eq .Exposure "internet"}}internet-facing{{else}}{{.Exposure}}{{end}} · found by {{.Source}}</div></td>
-  <td>{{template "status" .}}{{if .C.RuleID}}<div class="sub"><a class="link" href="/policies#rule-{{.C.RuleID}}">{{if .C.RuleTitle}}{{.C.RuleTitle}}{{else}}{{.C.RuleID}}{{end}}</a></div>{{end}}</td>
+  <td>{{template "tier" .}}</td>
+  <td class="wide"><a class="t-title" href="{{.URL}}">{{.Title}}</a><div class="sub mono">{{.Algorithm}}{{if .Size}} · {{.Size}}{{end}} · {{.Location}}</div></td>
+  <td class="nowrap">{{.SystemLabel}}</td>
+  <td class="nowrap">{{if eq .FixedBy "provider"}}<span title="{{.Provider}} controls this">Provider</span><div class="sub">{{.Provider}}</div>{{else}}You{{end}}</td>
+  <td>{{template "status" .}}</td>
+  <td>{{template "rulelink" .}}</td>
+  <td>{{if .Factors}}{{template "factors-compact" .Factors}}{{else}}<span class="muted">none</span>{{end}}</td>
+  <td class="nowrap">{{.Exposure}}<div class="sub">via {{.Source}}</div></td>
 </tr>{{end}}
 </tbody></table></div>
 {{else}}<div class="empty"><div class="empty-title">No finding matches</div><a class="link" href="/findings">Clear the filters</a>.</div>{{end}}

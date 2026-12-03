@@ -103,7 +103,7 @@ func TestPagesRender(t *testing.T) {
 	t.Run("findings", func(t *testing.T) {
 		_, body := get(t, h, "/findings")
 		mustContain(t, body, "9 findings.", "Critical", "High", "Medium", "Post-quantum ready", "Weak even today", "Breaks with a quantum computer", "Fine for now", "Needs a manual check", "Quantum-safe", "Quantum safety",
-			`href="/policies#rule-rule-at-risk"`, "<th>Quantum safety</th>", "You can fix", `name="system"`, `name="factor"`, `name="risk"`, `name="status"`, `name="source"`, `name="exposure"`, `name="q"`)
+			`href="/policies#rule-rule-at-risk"`, "<th>Quantum safety</th>", "<th>Why</th>", `name="system"`, `name="factor"`, `name="risk"`, `name="status"`, `name="source"`, `name="exposure"`, `name="q"`)
 		for _, f := range fs {
 			mustContain(t, body, "/findings/"+f.Asset.ID)
 		}
