@@ -565,7 +565,7 @@ func buildOverview(r *report.Report, trend []TrendPoint, conns []ConnectionStatu
 
 	tierCount := map[int]int{}
 	fCount, fInf := map[string]int{}, map[string]int{}
-	sysCount := map[string]map[policy.Status]int{}
+	sysCount := map[string]map[string]int{}
 	for _, v := range vs {
 		tierCount[v.Tier]++
 		st := policy.Status(v.Status)
@@ -578,9 +578,9 @@ func buildOverview(r *report.Report, trend []TrendPoint, conns []ConnectionStatu
 			}
 		}
 		if sysCount[v.System] == nil {
-			sysCount[v.System] = map[policy.Status]int{}
+			sysCount[v.System] = map[string]int{}
 		}
-		sysCount[v.System][st]++
+		sysCount[v.System][v.Risk]++
 		switch {
 		case v.Tier == 1 && len(o.Critical) < overviewRows:
 			o.Critical = append(o.Critical, v)
@@ -624,7 +624,7 @@ func buildOverview(r *report.Report, trend []TrendPoint, conns []ConnectionStatu
 	return o
 }
 
-func systemCellOf(label, value string, by map[policy.Status]int) systemCell {
+func systemCellOf(label, value string, by map[string]int) systemCell {
 	c := systemCell{Label: label, URL: "/findings?system=" + url.QueryEscape(value)}
 	for _, n := range by {
 		c.Total += n
@@ -635,15 +635,15 @@ func systemCellOf(label, value string, by map[policy.Status]int) systemCell {
 	}
 	var parts []string
 	x := 0.0
-	for _, st := range statusOrder {
-		n := by[st]
+	for _, r := range risks {
+		n := by[r.Value]
 		if n == 0 {
 			continue
 		}
 		w := 100 * float64(n) / float64(c.Total)
-		c.Segs = append(c.Segs, seg{Class: "s-" + string(st), X: x, W: w})
+		c.Segs = append(c.Segs, seg{Class: "r-" + r.Value, X: x, W: w})
 		x += w
-		parts = append(parts, fmt.Sprintf("%d %s", n, strings.ToLower(statusLabel(st))))
+		parts = append(parts, fmt.Sprintf("%d %s", n, strings.ToLower(r.Label)))
 	}
 	c.Note = strings.Join(parts, " · ")
 	return c
