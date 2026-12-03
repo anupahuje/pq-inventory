@@ -7,13 +7,14 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 
 	"github.com/mvdmanish4/pq-inventory/internal/asset"
 )
 
-// Groups a current client offers, PQ hybrids first.
+// Groups probed one at a time. PQ hybrids first.
 var (
-	pqGroups        = []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024}
+	pqGroups        = []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024, tls.MLKEM1024}
 	classicalGroups = []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521}
 )
 
@@ -46,16 +47,32 @@ func isPQ(id tls.CurveID) bool {
 			return true
 		}
 	}
-	return id == tls.MLKEM1024
+	return false
 }
 
-// handshake does one TLS handshake and returns the connection state. It never
-// sends application data.
-func (s *Scanner) handshake(ctx context.Context, host, port string, groups []tls.CurveID) (*tls.ConnectionState, error) {
+// ProtocolName maps a TLS version to the canonical protocol name.
+func ProtocolName(v uint16) string {
+	switch v {
+	case tls.VersionTLS13:
+		return "TLS-1.3"
+	case tls.VersionTLS12:
+		return "TLS-1.2"
+	case tls.VersionTLS11:
+		return "TLS-1.1"
+	case tls.VersionTLS10:
+		return "TLS-1.0"
+	}
+	return fmt.Sprintf("TLS-0x%04x", v)
+}
+
+// handshake does one TLS handshake and returns the connection state. It
+// sends no application data.
+func (s *Scanner) handshake(ctx context.Context, host, port string, groups []tls.CurveID, maxVersion uint16) (*tls.ConnectionState, error) {
 	cfg := &tls.Config{
 		ServerName:         host,
-		InsecureSkipVerify: true, // inventory, not trust: we verify the chain separately below
+		InsecureSkipVerify: true, // inventory, not trust: the chain is verified separately
 		MinVersion:         tls.VersionTLS10,
+		MaxVersion:         maxVersion,
 		CurvePreferences:   groups,
 		CipherSuites:       allCipherSuites(),
 	}
@@ -89,97 +106,183 @@ func kexOf(st *tls.ConnectionState) (alg string, bits int) {
 	}
 	name := tls.CipherSuiteName(st.CipherSuite)
 	if strings.HasPrefix(name, "TLS_RSA_") && len(st.PeerCertificates) > 0 {
-		// Static RSA key transport: the server's certificate key encrypts the secret.
+		// Static RSA key transport: the certificate key protects the secret.
 		return asset.FromPublicKey(st.PeerCertificates[0].PublicKey)
 	}
 	return "unknown", 0
 }
 
-func (s *Scanner) scanTLS(ctx context.Context, host, port string, exp asset.Exposure, emit func(asset.CryptoAsset)) error {
-	loc := net.JoinHostPort(host, port)
+// TLSResult is what the probes observed for one endpoint.
+type TLSResult struct {
+	Default  *tls.ConnectionState // a current client offering PQ and classical groups
+	Accepted []tls.CurveID        // groups accepted when offered alone
+	OldTLS   *tls.ConnectionState // handshake with TLS 1.1 as the maximum, if it worked
+	Location string
+	Host     string
+	Exposure asset.Exposure
+}
 
-	// 1. A current client: offers PQ hybrids and classical groups.
-	def, err := s.handshake(ctx, host, port, append(append([]tls.CurveID{}, pqGroups...), classicalGroups...))
+func (s *Scanner) probeTLS(ctx context.Context, host, port string) (*TLSResult, error) {
+	all := append(append([]tls.CurveID{}, pqGroups...), classicalGroups...)
+	def, err := s.handshake(ctx, host, port, all, 0)
 	if err != nil {
-		return fmt.Errorf("tls %s: %w", loc, err)
+		return nil, err
 	}
-	// 2. PQ-only client: does the server support a hybrid at all?
-	var pqSupported []string
-	for _, g := range pqGroups {
-		if st, err := s.handshake(ctx, host, port, []tls.CurveID{g}); err == nil && st.CurveID == g {
-			pqSupported = append(pqSupported, GroupName(g))
+	r := &TLSResult{Default: def, Location: net.JoinHostPort(host, port), Host: host}
+	accepted := map[tls.CurveID]bool{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for _, g := range all {
+		wg.Add(1)
+		go func(g tls.CurveID) {
+			defer wg.Done()
+			if st, err := s.handshake(ctx, host, port, []tls.CurveID{g}, 0); err == nil && st.CurveID == g {
+				mu.Lock()
+				accepted[g] = true
+				mu.Unlock()
+			}
+		}(g)
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		if st, err := s.handshake(ctx, host, port, nil, tls.VersionTLS11); err == nil {
+			r.OldTLS = st
+		}
+	}()
+	wg.Wait()
+	for _, g := range all {
+		if accepted[g] {
+			r.Accepted = append(r.Accepted, g)
 		}
 	}
-	// 3. Classical-only client: what do clients without PQ get?
-	classic, classicErr := s.handshake(ctx, host, port, classicalGroups)
+	return r, nil
+}
 
-	negAlg, negBits := kexOf(def)
-	attrs := map[string]string{
-		"role":         "negotiated",
-		"tls_version":  tls.VersionName(def.Version),
-		"cipher_suite": tls.CipherSuiteName(def.CipherSuite),
-		"pq_supported": fmt.Sprint(len(pqSupported) > 0),
+func (s *Scanner) scanTLS(ctx context.Context, host, port string, exp asset.Exposure, emit func(asset.CryptoAsset)) error {
+	r, err := s.probeTLS(ctx, host, port)
+	if err != nil {
+		return fmt.Errorf("tls %s: %w", net.JoinHostPort(host, port), err)
 	}
-	if len(pqSupported) > 0 {
-		attrs["pq_groups_supported"] = strings.Join(pqSupported, ",")
+	r.Exposure = exp
+	for _, a := range TLSAssets(r) {
+		emit(a)
 	}
-	observed := fmt.Sprintf("A client offering %s negotiated %s (%s).",
-		groupList(append(append([]tls.CurveID{}, pqGroups...), classicalGroups...)), negAlg, tls.VersionName(def.Version))
-	if len(pqSupported) > 0 && !isPQ(def.CurveID) {
-		attrs["pq_supported_not_negotiated"] = "true"
-		observed += fmt.Sprintf(" The server supports %s when it is the only group offered, but chose classical %s when both were offered.",
-			strings.Join(pqSupported, ", "), negAlg)
-	}
-	if len(pqSupported) == 0 {
-		observed += " No hybrid post-quantum group was accepted."
-	}
-	ka := asset.CryptoAsset{
-		Source: asset.SourceExternal, Location: loc, Usage: asset.UsageKeyExchange,
-		Algorithm: negAlg, KeyBits: negBits, Exposure: exp, Confidence: asset.ConfidenceHigh,
-		Evidence: asset.Evidence{Observed: observed}, Attributes: attrs,
-	}
-	ka.Finalize()
-	emit(ka)
-
-	if classicErr == nil && isPQ(def.CurveID) {
-		alg, bits := kexOf(classic)
-		ca := asset.CryptoAsset{
-			Source: asset.SourceExternal, Location: loc, Usage: asset.UsageKeyExchange,
-			Algorithm: alg, KeyBits: bits, Exposure: exp, Confidence: asset.ConfidenceHigh,
-			Evidence: asset.Evidence{Observed: fmt.Sprintf("Clients that do not offer a post-quantum group still negotiate classical %s (%s).",
-				alg, tls.VersionName(classic.Version))},
-			Attributes: map[string]string{"role": "classical-fallback", "tls_version": tls.VersionName(classic.Version)},
-		}
-		ca.Finalize()
-		emit(ca)
-	}
-
-	s.emitChain(host, loc, def.PeerCertificates, exp, emit)
 	return nil
 }
 
-func groupList(ids []tls.CurveID) string {
-	var n []string
-	for _, id := range ids {
-		n = append(n, GroupName(id))
+// TLSAssets turns probe results into assets. It is pure, so it is unit-tested.
+func TLSAssets(r *TLSResult) []asset.CryptoAsset {
+	var out []asset.CryptoAsset
+	def := r.Default
+	loc := r.Location
+	negAlg, negBits := kexOf(def)
+
+	var pqAccepted, classicalAccepted []string
+	for _, g := range r.Accepted {
+		if isPQ(g) {
+			pqAccepted = append(pqAccepted, GroupName(g))
+		} else {
+			classicalAccepted = append(classicalAccepted, GroupName(g))
+		}
 	}
-	return strings.Join(n, ", ")
+	attrs := map[string]string{
+		"role":            "negotiated",
+		"tls_version":     tls.VersionName(def.Version),
+		"cipher_suite":    tls.CipherSuiteName(def.CipherSuite),
+		"pq_supported":    fmt.Sprint(len(pqAccepted) > 0),
+		"groups_accepted": strings.Join(append(append([]string{}, pqAccepted...), classicalAccepted...), ","),
+	}
+	if len(pqAccepted) > 0 {
+		attrs["pq_groups_supported"] = strings.Join(pqAccepted, ",")
+	}
+	observed := fmt.Sprintf("A current client offering post-quantum and classical groups negotiated %s over %s.", negAlg, tls.VersionName(def.Version))
+	if len(pqAccepted) > 0 && !isPQ(def.CurveID) {
+		attrs["pq_supported_not_negotiated"] = "true"
+		observed += fmt.Sprintf(" The server accepts %s when offered alone, but chose classical %s when both were offered: its group preference puts classical first.",
+			strings.Join(pqAccepted, ", "), negAlg)
+	} else if len(pqAccepted) == 0 {
+		observed += " No post-quantum group was accepted."
+	}
+	ka := asset.CryptoAsset{
+		Source: asset.SourceExternal, Location: loc, Usage: asset.UsageKeyExchange,
+		Algorithm: negAlg, KeyBits: negBits, Exposure: r.Exposure, Confidence: asset.ConfidenceHigh,
+		Evidence: asset.Evidence{Observed: observed}, Attributes: attrs,
+	}
+	ka.Finalize()
+	out = append(out, ka)
+
+	// Every other accepted group: clients without PQ support can still use
+	// it. The advisory says to remove the weaker ones (PP-26-4956 p.2).
+	for _, g := range r.Accepted {
+		name := GroupName(g)
+		if name == negAlg || (isPQ(g) && isPQ(def.CurveID)) {
+			continue
+		}
+		role := "accepted"
+		if isPQ(g) {
+			role = "accepted-not-preferred"
+		}
+		a := asset.CryptoAsset{
+			Source: asset.SourceExternal, Location: loc, Usage: asset.UsageKeyExchange,
+			Algorithm: name, Exposure: r.Exposure, Confidence: asset.ConfidenceMedium,
+			Evidence:   asset.Evidence{Observed: fmt.Sprintf("The server accepts %s when a client offers only that group.", name)},
+			Attributes: map[string]string{"role": role},
+		}
+		a.Finalize()
+		out = append(out, a)
+	}
+
+	// Protocol version: below TLS 1.3 there is no post-quantum key exchange.
+	versions := []*tls.ConnectionState{def}
+	if r.OldTLS != nil {
+		versions = append(versions, r.OldTLS)
+	}
+	for i, st := range versions {
+		if st.Version == tls.VersionTLS13 {
+			continue
+		}
+		obs := fmt.Sprintf("The highest version the server negotiated is %s.", tls.VersionName(st.Version))
+		if i > 0 {
+			obs = fmt.Sprintf("The server still accepts %s from clients that offer nothing newer.", tls.VersionName(st.Version))
+		}
+		a := asset.CryptoAsset{
+			Source: asset.SourceExternal, Location: loc, Usage: asset.UsageProtocol,
+			Algorithm: ProtocolName(st.Version), Exposure: r.Exposure, Confidence: asset.ConfidenceHigh,
+			Evidence:   asset.Evidence{Observed: obs},
+			Attributes: map[string]string{"cipher_suite": tls.CipherSuiteName(st.CipherSuite)},
+		}
+		a.Finalize()
+		out = append(out, a)
+	}
+
+	return append(out, ChainAssets(r.Host, loc, def.PeerCertificates, r.Exposure)...)
 }
 
-// emitChain reports every certificate the server sent: its key algorithm and
-// size, its signature algorithm, and its public key fingerprint.
-func (s *Scanner) emitChain(host, loc string, chain []*x509.Certificate, exp asset.Exposure, emit func(asset.CryptoAsset)) {
-	verifyErr := ""
-	if len(chain) > 0 {
-		inter := x509.NewCertPool()
-		for _, c := range chain[1:] {
-			inter.AddCert(c)
-		}
-		if _, err := chain[0].Verify(x509.VerifyOptions{DNSName: host, Intermediates: inter}); err != nil {
-			verifyErr = err.Error()
-		}
+// ChainAssets reports every certificate in the chain, plus the trust root
+// from the local trust store when the server did not send it: key algorithm
+// and size, signature algorithm, renewal date and public key fingerprint.
+func ChainAssets(host, loc string, chain []*x509.Certificate, exp asset.Exposure) []asset.CryptoAsset {
+	if len(chain) == 0 {
+		return nil
 	}
-	for i, c := range chain {
+	verifyErr := ""
+	inter := x509.NewCertPool()
+	for _, c := range chain[1:] {
+		inter.AddCert(c)
+	}
+	full := chain
+	if chains, err := chain[0].Verify(x509.VerifyOptions{DNSName: host, Intermediates: inter}); err != nil {
+		verifyErr = err.Error()
+	} else if len(chains) > 0 {
+		full = chains[0]
+	}
+	sent := map[string]bool{}
+	for _, c := range chain {
+		sent[string(c.Raw)] = true
+	}
+	var out []asset.CryptoAsset
+	for i, c := range full {
 		alg, bits := asset.FromPublicKey(c.PublicKey)
 		fp := asset.Fingerprint(c.RawSubjectPublicKeyInfo)
 		pos := "leaf"
@@ -189,8 +292,8 @@ func (s *Scanner) emitChain(host, loc string, chain []*x509.Certificate, exp ass
 			if c.Subject.String() == c.Issuer.String() {
 				pos = "root"
 			}
-			// CA certificates are shared across hosts: key them by fingerprint
-			// so each appears once.
+			// CA certificates are shared across hosts: key them by
+			// fingerprint so each appears once.
 			location = "ca:" + c.Subject.CommonName + " " + fp[:23]
 		}
 		attrs := map[string]string{
@@ -201,6 +304,9 @@ func (s *Scanner) emitChain(host, loc string, chain []*x509.Certificate, exp ass
 			"not_after":           c.NotAfter.UTC().Format("2006-01-02"),
 			"seen_on":             loc,
 		}
+		if !sent[string(c.Raw)] {
+			attrs["from_trust_store"] = "true"
+		}
 		if i == 0 && verifyErr != "" {
 			attrs["chain_verification_error"] = verifyErr
 		}
@@ -208,10 +314,11 @@ func (s *Scanner) emitChain(host, loc string, chain []*x509.Certificate, exp ass
 			Source: asset.SourceExternal, Location: location, Usage: asset.UsageCertificate,
 			Algorithm: alg, KeyBits: bits, Exposure: exp, Confidence: asset.ConfidenceHigh,
 			Fingerprint: fp, Attributes: attrs,
-			Evidence: asset.Evidence{Observed: fmt.Sprintf("%s certificate %q has a %s key, signed with %s, expires %s.",
+			Evidence: asset.Evidence{Observed: fmt.Sprintf("%s certificate %q has a %s key, is signed with %s, and expires %s.",
 				pos, c.Subject.CommonName, alg, c.SignatureAlgorithm, c.NotAfter.UTC().Format("2006-01-02"))},
 		}
 		a.Finalize()
-		emit(a)
+		out = append(out, a)
 	}
+	return out
 }

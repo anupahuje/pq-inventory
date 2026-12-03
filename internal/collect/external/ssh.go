@@ -19,11 +19,11 @@ import (
 
 // KexInit holds the algorithm lists a server advertises in SSH_MSG_KEXINIT.
 type KexInit struct {
-	Banner         string
-	Kex            []string
-	HostKeyAlgos   []string
-	CiphersC2S     []string
-	MACsC2S        []string
+	Banner       string
+	Kex          []string
+	HostKeyAlgos []string
+	CiphersC2S   []string
+	MACsC2S      []string
 }
 
 // openSSHClientKex is the KEX preference order of a current OpenSSH client
@@ -212,6 +212,7 @@ func (s *Scanner) scanSSH(ctx context.Context, host, port string, exp asset.Expo
 		return err
 	}
 	all := strings.Join(ki.Kex, ",")
+	product := strings.TrimPrefix(ki.Banner, "SSH-2.0-")
 	var negotiated, fallback string
 	for _, k := range openSSHClientKex {
 		if contains(ki.Kex, k) {
@@ -235,7 +236,7 @@ func (s *Scanner) scanSSH(ctx context.Context, host, port string, exp asset.Expo
 	if negotiated != "" {
 		a := asset.CryptoAsset{
 			Source: asset.SourceExternal, Location: "ssh://" + addr, Usage: asset.UsageKeyExchange,
-			Algorithm: asset.Normalize(negotiated, 0), Exposure: exp, Confidence: asset.ConfidenceHigh,
+			Algorithm: asset.Normalize(negotiated, 0), Exposure: exp, Confidence: asset.ConfidenceHigh, Product: product,
 			Evidence: asset.Evidence{Observed: fmt.Sprintf("%s. A current OpenSSH client would negotiate %s. Server offers: %s.", ki.Banner, negotiated, all)},
 			Attributes: map[string]string{"role": "negotiated", "kex_offered": all, "banner": ki.Banner,
 				"pq_supported": fmt.Sprint(len(pqOffered) > 0)},
@@ -246,8 +247,8 @@ func (s *Scanner) scanSSH(ctx context.Context, host, port string, exp asset.Expo
 	if len(pqOffered) > 0 && fallback != "" {
 		a := asset.CryptoAsset{
 			Source: asset.SourceExternal, Location: "ssh://" + addr, Usage: asset.UsageKeyExchange,
-			Algorithm: asset.Normalize(fallback, 0), Exposure: exp, Confidence: asset.ConfidenceHigh,
-			Evidence: asset.Evidence{Observed: fmt.Sprintf("Clients without post-quantum KEX still negotiate classical %s.", fallback)},
+			Algorithm: asset.Normalize(fallback, 0), Exposure: exp, Confidence: asset.ConfidenceHigh, Product: product,
+			Evidence:   asset.Evidence{Observed: fmt.Sprintf("Clients without post-quantum KEX still negotiate classical %s.", fallback)},
 			Attributes: map[string]string{"role": "classical-fallback", "kex_offered": all},
 		}
 		a.Finalize()
@@ -268,7 +269,7 @@ func (s *Scanner) scanSSH(ctx context.Context, host, port string, exp asset.Expo
 		}
 		a := asset.CryptoAsset{
 			Source: asset.SourceExternal, Location: "ssh://" + addr, Usage: asset.UsageHostKey,
-			Algorithm: alg, KeyBits: bits, Exposure: exp, Confidence: conf, Fingerprint: fp,
+			Algorithm: alg, KeyBits: bits, Exposure: exp, Confidence: conf, Fingerprint: fp, Product: product,
 			Evidence:   asset.Evidence{Observed: observed},
 			Attributes: map[string]string{"host_key_algorithm": algo},
 		}
