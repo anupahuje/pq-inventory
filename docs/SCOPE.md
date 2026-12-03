@@ -199,7 +199,7 @@ For each TLS server and load balancer the report and the dashboard's TLS page gi
 | 2 | Connections persist; secrets in the OS keychain or a 0600 file, never in the database | Done (tested, including raw database bytes) |
 | 3 | Scheduled scans with change history (new, changed, gone) and trend | Done (tested) |
 | 4 | GitHub App created by manifest flow, read-only permissions, installation tokens, code and packages read in memory | Done: confirmed on a real organization (manifest accepted, App installed, Check passed, first scan matched the token-based scan) |
-| 5 | GCP via impersonated reader and Cloud Asset Inventory, with a setup script | Done against a fake API. Needs one real run |
+| 5 | GCP via impersonated reader and Cloud Asset Inventory, with a setup script | Done: confirmed on a real project (setup script, impersonated reader, one Cloud Asset Inventory call; findings matched the CLI scan) |
 | 6 | Domain enumeration with the ownership rule | Done (tested) |
 | 7 | Inventory section coverage: TLS, IPsec, SSH, PKI, code signing, Wi-Fi (import), identity, algorithm classes, internal vs internet-facing, criticality, make/model/patch | Done; see the README coverage table |
 | 8 | Dashboard ranks and filters by the advisory's factors and tiers, using the AlwaysOn visual system without its branding | Done |
@@ -207,4 +207,4 @@ For each TLS server and load balancer the report and the dashboard's TLS page gi
 | 10 | Library and runtime versions checked against a cited table of first post-quantum versions | Done: 86 rows, each with a source; unverified rows report unknown |
 | 11 | No private key bytes or secrets in any output, database or log | Done (tests per collector, store, server, dashboard and report) |
 | 12 | Every rule cites a source and states guidance or inference | Done; library rules are inference |
-| 13 | Real run on our own assets with a false-positive review | Pending |
+| 13 | Real run on our own assets with a false-positive review | Done: domains, a GitHub organization through the App, a GCP project through the reader; four fixes from the review |

@@ -55,18 +55,30 @@ gcloud iam service-accounts describe "$SA" --project "$READER_PROJECT" >/dev/nul
   gcloud iam service-accounts create pq-inventory-reader --project "$READER_PROJECT" \
     --display-name "pq-inventory read-only" --description "Read-only inventory of public-key cryptography" --quiet
 
+# A new service account takes a few seconds to become visible to IAM;
+# retry a binding while Google reports it does not exist yet.
+retry() {
+  local i
+  for i in 1 2 3 4 5 6; do
+    "$@" && return 0
+    echo "   (waiting for the new service account to propagate)" >&2
+    sleep $((i * 5))
+  done
+  "$@"
+}
+
 echo "== 3. grant read-only roles"
 for role in "${SCOPE_ROLES[@]}"; do
   # shellcheck disable=SC2086  # KIND is two words for folders
-  gcloud $KIND add-iam-policy-binding "$ID" --member "serviceAccount:$SA" --role "$role" --condition=None --quiet >/dev/null
+  retry gcloud $KIND add-iam-policy-binding "$ID" --member "serviceAccount:$SA" --role "$role" --condition=None --quiet >/dev/null
   echo "   $role on $SCOPE"
 done
-gcloud projects add-iam-policy-binding "$READER_PROJECT" --member "serviceAccount:$SA" --role "$QUOTA_ROLE" --condition=None --quiet >/dev/null
+retry gcloud projects add-iam-policy-binding "$READER_PROJECT" --member "serviceAccount:$SA" --role "$QUOTA_ROLE" --condition=None --quiet >/dev/null
 echo "   $QUOTA_ROLE on projects/$READER_PROJECT"
 
 if [ "$MEMBER" != none ]; then
   echo "== 4. let $MEMBER mint tokens for the reader"
-  gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$READER_PROJECT" \
+  retry gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$READER_PROJECT" \
     --member "$MEMBER" --role roles/iam.serviceAccountTokenCreator --quiet >/dev/null
 fi
 
