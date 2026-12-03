@@ -205,7 +205,7 @@ func statusState(s policy.Status) string {
 var risks = []struct{ Value, Label, Note, Sev string }{
 	{"critical", "Critical", "must change, and exposed to the internet or business-critical", "critical"},
 	{"high", "High", "must change, lower urgency", "high"},
-	{"medium", "Medium", "stopgap or no rule: allowed for now, or check by hand", "medium"},
+	{"medium", "Medium", "stopgap or no rule: allowed for now, or manual review", "medium"},
 	{"ready", "Post-quantum ready", "already safe, nothing to do", "ok"},
 }
 
@@ -659,7 +659,7 @@ func buildOverview(r *report.Report, trend []TrendPoint, conns []ConnectionStatu
 	for _, r := range risks {
 		note := r.Note
 		if r.Value == "medium" {
-			note = fmt.Sprintf("%d fine for now, %d to check by hand", tierCount[3], tierCount[4])
+			note = fmt.Sprintf("%d fine for now, %d for manual review", tierCount[3], tierCount[4])
 		}
 		o.Tiers = append(o.Tiers, tile{Label: r.Label, Note: note, Value: byRisk[r.Value], Sev: r.Sev, URL: "/findings?risk=" + r.Value,
 			You: riskYou[r.Value], Provider: riskProv[r.Value]})

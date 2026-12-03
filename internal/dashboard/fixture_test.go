@@ -53,7 +53,7 @@ func mk(x fx) policy.Finding {
 	a.Finalize()
 	c := policy.Classification{Status: x.status, Basis: x.basis, RuleID: "rule-" + string(x.status), Source: srcP1}
 	if x.status == policy.StatusUnknown {
-		c = policy.Classification{Status: policy.StatusUnknown, Note: "No rule in this profile matches the algorithm. Review it by hand."}
+		c = policy.Classification{Status: policy.StatusUnknown, Note: "No rule in this profile matches the algorithm. Needs manual review."}
 	}
 	if x.inferWhy {
 		c.Rationale = "256-bit elliptic curves are thought to be weakened by a classical attack."

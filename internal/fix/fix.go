@@ -159,8 +159,8 @@ func (b *Book) For(f policy.Finding) *policy.Fix {
 			}
 		}
 	}
-	return &policy.Fix{RecipeID: "manual-review", Action: ActionUpgrade, Title: "Review by hand",
-		Steps: []string{"No recipe matches this finding. Review " + f.Asset.Location + " by hand."}}
+	return &policy.Fix{RecipeID: "manual-review", Action: ActionUpgrade, Title: "Manual review",
+		Steps: []string{"No recipe matches this finding. Review " + f.Asset.Location + " manually."}}
 }
 
 func fillAll(steps []string, f policy.Finding) []string {
