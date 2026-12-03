@@ -112,7 +112,7 @@
   <div class="cell"><div class="label">TLS 1.3 everywhere?</div><div class="cell-value sm">{{if .T.AllTLS13}}{{template "state" dict "Kind" "ok" "Text" "Yes"}}{{else}}{{template "state" dict "Kind" "bad" "Text" "No"}}{{end}}</div><div class="cell-note">{{.T.TLS13}} of {{.T.Total}} {{plural .T.Total "endpoint accepts" "endpoints accept"}} TLS 1.3{{if .T.Legacy}} · {{.T.Legacy}} still {{plural .T.Legacy "accepts" "accept"}} TLS 1.1 or lower{{end}}</div></div>
   <div class="cell{{if not .T.PQ}} cell-zero{{end}}"><div class="label">PQ hybrid key exchange</div><div class="cell-value">{{.T.PQ}}</div><div class="cell-note">of {{.T.Total}} negotiate it{{if .T.PQPartial}} · {{.T.PQPartial}} support it but do not prefer it{{end}}</div></div>
   <div class="cell{{if not .T.Weak}} cell-zero{{end}}"><div class="label">Weak groups present</div><div class="cell-value">{{.T.Weak}}</div><div class="cell-note">{{plural .T.Weak "endpoint accepts" "endpoints accept"}} weaker curves or deprecated DH groups</div></div>
-  <div class="cell{{if not .T.Plan}} cell-zero{{end}}"><div class="label">Mitigation plan</div><div class="cell-value">{{.T.Plan}}</div><div class="cell-note">cannot reach TLS 1.3 or CNSA TLS 1.2 by configuration</div></div>
+  <div class="cell{{if not .T.Plan}} cell-zero{{end}}"><div class="label">Mitigation plan</div><div class="cell-value">{{.T.Plan}}</div><div class="cell-note">cannot meet the profile by your own configuration</div></div>
 </div>
 
 {{template "section" dict "N" "01" "T" "Endpoints"}}
@@ -134,7 +134,7 @@
 </tr>{{end}}
 </tbody></table></div>
 
-{{template "section" dict "N" "02" "T" "Mitigation plan: cannot reach TLS 1.3 or CNSA TLS 1.2"}}
+{{template "section" dict "N" "02" "T" "Mitigation plan: cannot meet the TLS profile by configuration"}}
 {{if .T.Mitigation}}<div class="rows">{{range .T.Mitigation}}<div class="row row-wide">
   <div>{{template "state" dict "Kind" "bad" "Text" "Mitigation plan"}}</div>
   <div><div class="row-title mono">{{.Endpoint}}</div><div class="row-meta">{{.Kind}}{{if .Product}} · {{.Product}}{{end}}{{if .VerdictText}} · {{.VerdictText}}{{end}}</div></div>

@@ -52,4 +52,11 @@ func TestBuildTLSVerdicts(t *testing.T) {
 	if got["a.test:443"].PQ != "negotiated" || len(got["a.test:443"].Steps) != 0 {
 		t.Errorf("a: %+v", got["a.test:443"])
 	}
+
+	// A managed edge with weaker groups goes to the mitigation plan.
+	m := BuildTLS([]policy.Finding{fnd(asset.CryptoAsset{Source: ext, Location: "e.test:443", Usage: asset.UsageKeyExchange, Algorithm: "X25519MLKEM768", Product: "Vercel",
+		Attributes: map[string]string{"role": "negotiated", "tls_version": "TLS 1.3", "groups_accepted": "X25519MLKEM768,X25519"}})})
+	if len(m) != 1 || m[0].Verdict != VerdictMitigationPlan {
+		t.Errorf("managed edge: %+v", m)
+	}
 }

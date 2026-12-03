@@ -147,7 +147,7 @@ func TestPagesRender(t *testing.T) {
 		_, body := get(t, h, "/tls")
 		mustContain(t, body, "TLS 1.3 everywhere?", "PQ hybrid key exchange", "Weak groups present", "Mitigation plan", "2 of 4 endpoints accept TLS 1.3",
 			"legacy-appliance.example.com:443", "P-256, ffdhe2048", "gcloud compute ssl-policies update example-modern", "How to validate", "openssl s_client",
-			"ssl-policy example-modern", "On: CNSA 1.0 suites", "supported, not preferred", "Mitigation plan: cannot reach TLS 1.3 or CNSA TLS 1.2", "Example Appliance 4.2",
+			"ssl-policy example-modern", "On: CNSA 1.0 suites", "supported, not preferred", "Mitigation plan: cannot meet the TLS profile by configuration", "Example Appliance 4.2",
 			"/findings/"+fs[0].Asset.ID, "state-ok", "state-warn", "state-bad")
 	})
 

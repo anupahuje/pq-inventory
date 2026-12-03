@@ -418,10 +418,10 @@ func fakePackages(t *testing.T) {
 		if _, err := fs.Stat(fsys, "node_modules/leftpad/index.js"); err == nil {
 			t.Error("node_modules reached the package scanner")
 		}
-		a := asset.CryptoAsset{Source: asset.SourceRepo, Location: "package.json:1", Path: "package.json", Line: 1,
+		// Like the real scanner: no Source, no ID. The caller sets both.
+		a := asset.CryptoAsset{Location: "package.json:1", Path: "package.json", Line: 1,
 			Usage: asset.UsageLibrary, Algorithm: "RSA", Product: "node-forge 1.3.1",
 			Evidence: asset.Evidence{Observed: "node-forge 1.3.1 in package.json"}}
-		a.Finalize()
 		return []asset.CryptoAsset{a}, []asset.Note{{Target: "package.json", Probe: "packages", Detail: "no lockfile"}}
 	}
 	t.Cleanup(func() { scanPackages = old })
@@ -635,7 +635,7 @@ func TestCollectThroughApp(t *testing.T) {
 	if !ok {
 		t.Fatal("missing package asset example-org/app/package.json:1")
 	}
-	if pkg.Usage != asset.UsageLibrary || pkg.Path != "package.json" || pkg.Attributes["repo"] != "example-org/app" ||
+	if pkg.Source != asset.SourceRepo || pkg.ID == "" || pkg.Usage != asset.UsageLibrary || pkg.Path != "package.json" || pkg.Attributes["repo"] != "example-org/app" ||
 		pkg.ID != asset.MakeID(pkg.Source, pkg.Location, pkg.Usage, pkg.Algorithm) || len(pkg.Tags) != 1 {
 		t.Errorf("package asset: %+v", pkg)
 	}

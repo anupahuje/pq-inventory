@@ -442,7 +442,6 @@ func (s *scanner) code(ctx context.Context, r repo) (fromTree bool, err error) {
 		return false, fmt.Errorf("code scan failed: %s", s.c.redact(err.Error()))
 	}
 	for _, a := range assets {
-		reposcan.MarkTestPath(&a)
 		decorate(&a)
 		s.add(a)
 	}
@@ -457,6 +456,10 @@ func (s *scanner) code(ctx context.Context, r repo) (fromTree bool, err error) {
 		if !strings.HasPrefix(a.Location, r.full()+"/") {
 			a.Location = r.full() + "/" + strings.TrimPrefix(a.Location, "/")
 		}
+		if a.Source == "" {
+			a.Source = asset.SourceRepo // packages.Scan leaves Source to the caller
+		}
+		reposcan.MarkTestPath(&a)
 		decorate(&a)
 		s.add(a)
 	}

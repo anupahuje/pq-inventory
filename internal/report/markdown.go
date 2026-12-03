@@ -177,12 +177,15 @@ func writeMitigation(b *strings.Builder, r *Report) {
 		}
 	}
 	if len(tlsRows) > 0 {
-		b.WriteString("TLS services that cannot move to TLS 1.3 as observed (NSA PP-26-4956 action 2 says to record them here).\n\n")
+		b.WriteString("TLS services that cannot meet the advisory's TLS profile as observed, or stay on TLS 1.2 per CNSA 1.0 (NSA PP-26-4956 action 2 says to record them here).\n\n")
 		b.WriteString("| Endpoint | Kind | Product | Highest version | Status | Reason and next step |\n|---|---|---|---|---|---|\n")
 		for _, e := range tlsRows {
-			hv := "TLS 1.2"
-			if !e.TLS12 {
-				hv = "below TLS 1.2"
+			hv := "below TLS 1.2"
+			switch {
+			case e.TLS13:
+				hv = "TLS 1.3"
+			case e.TLS12:
+				hv = "TLS 1.2"
 			}
 			fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s |\n", cell(code(e.Endpoint)), e.Kind, cell(e.Product), hv, e.Verdict, cell(e.VerdictText))
 		}

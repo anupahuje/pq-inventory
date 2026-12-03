@@ -271,6 +271,9 @@ func BuildTLS(fs []policy.Finding) []TLSEndpoint {
 			e.CNSA1TLS12 = nil
 		}
 		e.Policy = strings.Join(dedupe(x.policy), "; ")
+		if x.cantFix == "" {
+			x.cantFix = managedEdge(e.Product)
+		}
 		judgeTLS(&e, x.cantFix)
 		out = append(out, e)
 	}
@@ -318,7 +321,7 @@ func judgeTLS(e *TLSEndpoint, cantFix string) {
 		steps = append(steps, "Put the hybrid post-quantum group first in the server's group preference so it is chosen when the client offers it.")
 	}
 	if len(e.WeakGroups) > 0 {
-		steps = append(steps, fmt.Sprintf("Remove the weaker key exchange groups (%s). The advisory says to remove weaker elliptic curve and deprecated Diffie-Hellman options; keep P-384 (CNSA 1.0) as the classical fallback.", strings.Join(e.WeakGroups, ", ")))
+		steps = append(steps, fmt.Sprintf("Remove the weaker key exchange groups (%s). The advisory says to remove weaker elliptic curve and deprecated Diffie-Hellman options; keep P-384 (CNSA 1.0) as the classical fallback. Clients without hybrid support then use P-384, so check your client population first.", strings.Join(e.WeakGroups, ", ")))
 	}
 	if e.Legacy {
 		steps = append(steps, "Turn off TLS 1.1 and lower.")
@@ -333,6 +336,9 @@ func judgeTLS(e *TLSEndpoint, cantFix string) {
 		e.Verdict = VerdictReady
 		e.VerdictText = "TLS 1.3 with hybrid post-quantum key exchange negotiated, and no weaker group or legacy version accepted."
 		steps = nil
+	case e.TLS13 && e.PQ == "negotiated" && cantFix != "":
+		e.Verdict = VerdictMitigationPlan
+		e.VerdictText = "TLS 1.3 with hybrid post-quantum key exchange is negotiated, but weaker groups or older versions remain and the TLS configuration is not yours to change. Record it in the mitigation plan and ask the provider. Reason: " + cantFix + "."
 	case cantFix != "" || (!e.TLS13 && !e.TLS12):
 		e.Verdict = VerdictMitigationPlan
 		e.VerdictText = "Cannot reach TLS 1.3 or a CNSA 1.0 TLS 1.2 profile as observed. Record it in the mitigation plan with an owner and a date."
@@ -375,4 +381,18 @@ func productSteps(e *TLSEndpoint) []string {
 		s = append(s, "Google front end: configure the load balancer's SSL policy (gcloud compute ssl-policies update POLICY --profile=RESTRICTED --min-tls-version=1.2).")
 	}
 	return s
+}
+
+// managedEdge returns a reason when the Server header names a hosting
+// platform whose TLS configuration customers cannot change.
+func managedEdge(product string) string {
+	p := strings.ToLower(product)
+	for _, m := range []struct{ name, label string }{
+		{"vercel", "Vercel"}, {"netlify", "Netlify"}, {"github.com", "GitHub Pages"},
+	} {
+		if strings.Contains(p, m.name) {
+			return "TLS is terminated by " + m.label + ", which does not let customers choose groups or versions"
+		}
+	}
+	return ""
 }
