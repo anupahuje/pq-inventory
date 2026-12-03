@@ -1,10 +1,44 @@
 {{define "content"}}{{with .D}}
 {{template "header" dict "Label" "Getting started" "Title" "Getting started"}}
 
-<ol class="start">
-<li class="start-step{{if .HasConn}} done{{end}}"><span class="start-n">1</span><div><div class="strong">Connect a source</div><div class="muted">Domains, GitHub, Google Cloud or a file. <a class="link" href="/connections">Connections</a></div></div></li>
-<li class="start-step{{if .HasRun}} done{{end}}"><span class="start-n">2</span><div><div class="strong">Scan</div><div class="muted">Runs automatically, or use Scan all now on <a class="link" href="/connections">Connections</a>.</div></div></li>
-<li class="start-step"><span class="start-n">3</span><div><div class="strong">Fix what you can</div><div class="muted">Start with <a class="link" href="/findings?risk=critical&amp;fixed_by=you">Critical</a>, then <a class="link" href="/findings?risk=high&amp;fixed_by=you">High</a>. Each finding shows the fix.</div></div></li>
-<li class="start-step{{if .HasOwners}} done{{end}}"><span class="start-n">4</span><div><div class="strong">Tag what matters</div><div class="muted">Tag critical systems with labels, repo topics or <span class="mono">~/.pq-inventory/pq-inventory.yaml</span>, so they rank first.</div></div></li>
-</ol>
+<div class="start">
+<details class="start-step{{if .HasConn}} done{{end}}" open>
+  <summary><span class="start-n">1</span><span class="strong">Connect a source</span>{{if .HasConn}}<span class="muted small">{{.ConnN}} connected</span>{{end}}</summary>
+  <div class="start-body">
+    <p>Add what you own on <a class="link" href="/connections">Connections</a>. Start with whichever is quickest:</p>
+    <ul>
+      <li><a class="link" href="/connections#connect-domains">Domains</a>: no credentials needed. Checks TLS and certificates on your public hosts.</li>
+      <li><a class="link" href="/connections#connect-github">GitHub</a>: a read-only GitHub App. Checks code, libraries and keys.</li>
+      <li><a class="link" href="/connections#connect-gcp">Google Cloud</a>: a read-only reader account. Checks service account keys, KMS and load balancers.</li>
+      <li><a class="link" href="/connections#connect-import">Import a file</a>: Wi-Fi, VPN appliances, HSMs, or a CBOM from another tool.</li>
+    </ul>
+  </div>
+</details>
+<details class="start-step{{if .HasRun}} done{{end}}">
+  <summary><span class="start-n">2</span><span class="strong">Scan</span>{{if .HasRun}}<span class="muted small">{{.Findings}} findings</span>{{end}}</summary>
+  <div class="start-body">
+    <p>A new connection scans right away, then keeps scanning on a schedule: GitHub and Google Cloud every 6 hours, domains daily.</p>
+    <p>To scan now, use <span class="strong">Scan all now</span> on <a class="link" href="/connections">Connections</a>. A first scan takes about a minute.</p>
+  </div>
+</details>
+<details class="start-step">
+  <summary><span class="start-n">3</span><span class="strong">Fix what you can</span></summary>
+  <div class="start-body">
+    <p>The <a class="link" href="/">Overview</a> sorts every finding into Critical, High, Medium or Post-quantum ready, and splits each into what you can fix and what your provider controls.</p>
+    <ul>
+      <li>Start with <a class="link" href="/findings?risk=critical&amp;fixed_by=you">Critical you can fix</a>, then <a class="link" href="/findings?risk=high&amp;fixed_by=you">High</a>. Each finding shows the exact change and how to check it.</li>
+      <li>For <a class="link" href="/findings?fixed_by=provider">provider-managed</a> findings, ask the provider for its post-quantum plan.</li>
+    </ul>
+  </div>
+</details>
+<details class="start-step{{if .HasOwners}} done{{end}}">
+  <summary><span class="start-n">4</span><span class="strong">Tag what matters</span></summary>
+  <div class="start-body">
+    <p>Tag systems that are critical or protect long-lived data, and they move up to Critical. Use cloud labels, GitHub repo topics, or <span class="mono">~/.pq-inventory/pq-inventory.yaml</span>:</p>
+    <div class="codebox"><pre class="code" id="owners-example">owners:
+  - match: "api.example.com"
+    tags: [critical, long-lived-data]</pre><button type="button" class="btn btn-sm copy js-only" data-copy="owners-example">Copy</button></div>
+  </div>
+</details>
+</div>
 {{end}}{{end}}
