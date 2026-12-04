@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mvdmanish4/pq-inventory/internal/asset"
+	"github.com/mvdmanish4/pq-inventory/internal/connector"
 	"github.com/mvdmanish4/pq-inventory/internal/packages"
 	"github.com/mvdmanish4/pq-inventory/internal/policy"
 	"github.com/mvdmanish4/pq-inventory/internal/report"
@@ -601,7 +602,7 @@ type overviewView struct {
 const overviewRows = 8
 
 func buildOverview(r *report.Report, trend []TrendPoint, conns []ConnectionStatus) overviewView {
-	o := overviewView{Conns: connViews(conns), Spark: spark(trend)}
+	o := overviewView{Conns: connViews(conns, nil), Spark: spark(trend)}
 	if r == nil {
 		o.Empty = true
 		return o
@@ -883,17 +884,52 @@ type connView struct {
 	Checked            bool
 	CheckPath, ScanURL string
 	DisconnectPath     string
+	EditPath           string
+	Edit               []editField // the kind's fields, prefilled; none when the kind has no form
+}
+
+// editField is one input of a connection's edit form. Secret fields are
+// never prefilled: left empty they keep the stored secret. A value that
+// would be redacted is not shown either, and Locked leaves it out of the
+// form so it stays as it is.
+type editField struct {
+	connector.Field
+	ID, Value string
+	Locked    bool
 }
 
 type problemView struct{ Detail, Fix string }
 
-func connViews(cs []ConnectionStatus) []connView {
+func editFields(c ConnectionStatus, guides []connector.SetupGuide) []editField {
+	var out []editField
+	for _, g := range guides {
+		if g.Kind != c.Kind {
+			continue
+		}
+		for _, f := range g.Fields {
+			e := editField{Field: f, ID: "e-" + c.ID + "-" + f.Name}
+			if !f.Secret {
+				v := c.Config[f.Name]
+				if redactKV(f.Name, v) == v {
+					e.Value = v
+				} else {
+					e.Locked = true
+				}
+			}
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func connViews(cs []ConnectionStatus, guides []connector.SetupGuide) []connView {
 	out := make([]connView, 0, len(cs))
 	for _, c := range cs {
 		base := "/connections/" + url.PathEscape(c.ID)
 		v := connView{ID: c.ID, Kind: c.Kind, Name: c.Name, LastRun: fmtTimePtr(c.LastRunAt), NextRun: fmtTimePtr(c.NextRunAt),
 			LastError: redact(c.LastError), Assets: c.Assets, Notes: c.Notes, Running: c.Running,
-			CheckPath: base + "/check", ScanURL: base + "/scan", DisconnectPath: base + "/disconnect"}
+			CheckPath: base + "/check", ScanURL: base + "/scan", DisconnectPath: base + "/disconnect",
+			EditPath: base + "/edit", Edit: editFields(c, guides)}
 		if v.Name == "" {
 			v.Name = c.Kind
 		}
