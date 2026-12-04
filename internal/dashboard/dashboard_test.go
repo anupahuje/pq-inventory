@@ -569,6 +569,32 @@ func TestWhoFixesIt(t *testing.T) {
 	mustContain(t, body, "Who fixes it", "You cannot change this yourself")
 }
 
+func TestEditFieldsLock(t *testing.T) {
+	g := []connector.SetupGuide{{Kind: "k", Fields: []connector.Field{
+		{Name: "org", Label: "Org", LockedBy: "app_id", LockedNote: "Tied to the App."},
+		{Name: "token", Label: "Token", Secret: true, LockedBy: "app_id", LockedNote: "The App is used."},
+		{Name: "note", Label: "Note"},
+		{Name: "api_key", Label: "Key"},
+	}}}
+	c := ConnectionStatus{Connection: connector.Connection{ID: "c", Kind: "k", Config: map[string]string{"org": "o", "note": "n", "api_key": "v"}}}
+	byName := func(fs []editField) map[string]editField {
+		m := map[string]editField{}
+		for _, f := range fs {
+			m[f.Name] = f
+		}
+		return m
+	}
+	f := byName(editFields(c, g))
+	if f["org"].Locked || f["org"].Value != "o" || f["token"].Locked || f["token"].Value != "" || f["note"].Value != "n" || !f["api_key"].Locked || f["api_key"].Value != "" {
+		t.Errorf("without app_id: %+v", f)
+	}
+	c.Config["app_id"] = "1"
+	f = byName(editFields(c, g))
+	if !f["org"].Locked || f["org"].Value != "o" || f["org"].Note != "Tied to the App." || !f["token"].Locked || f["note"].Locked {
+		t.Errorf("with app_id: %+v", f)
+	}
+}
+
 func TestPolicies(t *testing.T) {
 	h := Handler(newFake(), Options{})
 	w, body := get(t, h, "/policies")

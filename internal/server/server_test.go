@@ -89,6 +89,7 @@ func init() {
 				{Name: "script", Label: "Script", Required: true},
 				{Name: "token", Label: "Token", Secret: true},
 				{Name: "extra", Label: "Extra"},
+				{Name: "account", Label: "Account", LockedBy: "flow_id", LockedNote: "Set by the flow."},
 			}}
 		}
 	}
@@ -551,6 +552,37 @@ func TestUpdateConnection(t *testing.T) {
 		t.Error("update of an unknown id")
 	}
 	_ = other
+
+	// A field a setup flow tied the connection to cannot change.
+	c.Config["account"], c.Config["flow_id"] = "acct-a", "7"
+	if _, err := s.store.SaveConnection(bg, c); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Update(bg, c.ID, map[string]string{"account": "acct-b"}); err == nil || !strings.Contains(err.Error(), "Set by the flow.") {
+		t.Errorf("locked field changed: %v", err)
+	}
+	if _, err := s.Update(bg, c.ID, map[string]string{"account": "acct-a", "extra": "y"}); err != nil {
+		t.Errorf("unchanged locked field refused: %v", err)
+	}
+	s.Wait()
+
+	// The stored copy of an uploaded import cannot be pointed elsewhere:
+	// a later upload of the same name would overwrite that file.
+	if err := s.Import(bg, "inventory.csv", []byte("system_type,name,location,usage,algorithm,key_bits\nwifi,radius,radius.example.com:1812,certificate,RSA,2048\n")); err != nil {
+		t.Fatal(err)
+	}
+	s.Wait()
+	var up connector.Connection
+	all, _ := s.store.ListConnections(bg)
+	for _, x := range all {
+		if x.Config["upload"] != "" {
+			up = x
+		}
+	}
+	mine := filepath.Join(t.TempDir(), "mine.csv")
+	if _, err := s.Update(bg, up.ID, map[string]string{"path": mine}); err == nil {
+		t.Error("path of an uploaded import changed")
+	}
 }
 
 func TestTargetsReachConsumersAndTriggerThem(t *testing.T) {

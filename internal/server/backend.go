@@ -255,6 +255,9 @@ func (s *Server) Update(ctx context.Context, connID string, form map[string]stri
 	for _, f := range guide.Fields {
 		raw, present := form[f.Name]
 		v := strings.TrimSpace(raw)
+		if present && f.LockedBy != "" && c.Config[f.LockedBy] != "" && (f.Secret && v != "" || !f.Secret && v != c.Config[f.Name]) {
+			return c, fmt.Errorf("%s cannot be changed here. %s", f.Label, f.LockedNote)
+		}
 		switch {
 		case !present:
 		case f.Secret:

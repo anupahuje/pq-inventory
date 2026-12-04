@@ -432,7 +432,7 @@ var flashes = map[string]string{
 	"connected":    "Connected. The first scan is queued.",
 	"scan-queued":  "Scan queued. Results appear here when it finishes.",
 	"disconnected": "Disconnected. The connection, its data and its secrets were removed.",
-	"updated":      "Saved. A scan with the new settings is queued.",
+	"updated":      "Saved. A scan with the new settings is queued; until it finishes, what the old settings found stays listed.",
 	"imported":     "Import stored and queued.",
 }
 
@@ -597,11 +597,12 @@ func (s *server) scan(w http.ResponseWriter, r *http.Request) {
 func (s *server) update(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var kind string
+	var cfg map[string]string
 	conns, err := s.b.Connections(r.Context())
 	if err == nil {
 		for _, c := range conns {
 			if c.ID == id {
-				kind = c.Kind
+				kind, cfg = c.Kind, c.Config
 			}
 		}
 	}
@@ -621,6 +622,7 @@ func (s *server) update(w http.ResponseWriter, r *http.Request) {
 		_, sent := r.PostForm[f.Name]
 		v := r.PostFormValue(f.Name)
 		switch {
+		case f.LockedBy != "" && cfg[f.LockedBy] != "":
 		case f.Kind == "checkbox":
 			form[f.Name] = "false"
 			if v != "" {

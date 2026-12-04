@@ -889,13 +889,14 @@ type connView struct {
 }
 
 // editField is one input of a connection's edit form. Secret fields are
-// never prefilled: left empty they keep the stored secret. A value that
-// would be redacted is not shown either, and Locked leaves it out of the
-// form so it stays as it is.
+// never prefilled: left empty they keep the stored secret. Locked fields
+// are shown, not sent, so they stay as they are: a value a setup flow tied
+// the connection to (Field.LockedBy), or one that would be redacted.
 type editField struct {
 	connector.Field
 	ID, Value string
 	Locked    bool
+	Note      string // why a locked field cannot be edited
 }
 
 type problemView struct{ Detail, Fix string }
@@ -908,13 +909,18 @@ func editFields(c ConnectionStatus, guides []connector.SetupGuide) []editField {
 		}
 		for _, f := range g.Fields {
 			e := editField{Field: f, ID: "e-" + c.ID + "-" + f.Name}
-			if !f.Secret {
-				v := c.Config[f.Name]
-				if redactKV(f.Name, v) == v {
+			v := c.Config[f.Name]
+			switch {
+			case f.LockedBy != "" && c.Config[f.LockedBy] != "":
+				e.Locked, e.Note = true, f.LockedNote
+				if !f.Secret && redactKV(f.Name, v) == v {
 					e.Value = v
-				} else {
-					e.Locked = true
 				}
+			case f.Secret:
+			case redactKV(f.Name, v) == v:
+				e.Value = v
+			default:
+				e.Locked, e.Note = true, "Hidden here because it looks like a secret; it stays as it is."
 			}
 			out = append(out, e)
 		}
