@@ -585,7 +585,7 @@ func startFlow(g *connector.SetupGuide, form map[string]string) (string, bool) {
 	for _, f := range g.Fields {
 		v := form[f.Name]
 		switch {
-		case f.Secret && v != "":
+		case f.Secret && strings.TrimSpace(v) != "": // the backend trims it too
 			return "", false
 		case f.Secret, v == "", f.Kind == "checkbox" && v == "false":
 		default:
